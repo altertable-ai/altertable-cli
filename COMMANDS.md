@@ -412,12 +412,12 @@ altertable --json doctor
 
 ### `altertable app`
 
-Create, develop, lint, build, and upgrade local data apps; validate, publish, and update data apps.
+Create, develop, lint, build, and upgrade local data apps; validate, publish, pull, and update data apps.
 
 **Usage**
 
 ```bash
-altertable app create|dev|build|lint|upgrade|validate|publish|update
+altertable app create|dev|build|lint|upgrade|validate|publish|pull|update
 ```
 
 **Subcommands**
@@ -429,6 +429,7 @@ altertable app create|dev|build|lint|upgrade|validate|publish|update
 - `upgrade` — Update a local data app's package to the CLI's tested version.
 - `validate` — Type-check and bundle a data app from source without saving.
 - `publish` — Create a data app from source.
+- `pull` — Download the source of a data app to edit it locally.
 - `update` — Update a data app from source. Omitted fields are left unchanged.
 
 **Examples**
@@ -442,6 +443,7 @@ altertable app build
 altertable app upgrade
 altertable app validate --file index.tsx
 altertable app publish --title 'Revenue explorer' --file index.tsx
+altertable app pull APP-1
 altertable app update APP-1 --file index.tsx
 ```
 
@@ -617,6 +619,37 @@ altertable app publish [options]
 
 ```bash
 altertable app publish --title 'Revenue explorer' --file index.tsx
+```
+
+#### `altertable app pull`
+
+Download the source of a data app to edit it locally.
+
+**Usage**
+
+```bash
+altertable app pull [options] <SLUG>
+```
+
+**Arguments**
+
+| Argument | Description |
+| --- | --- |
+| `<SLUG>` | Data app slug to pull (e.g. APP-1). Required. |
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--file <FILE>` | Path to write the single-file React source to (default: index.tsx). Use - to print it to stdout. |
+| `--force` | Overwrite the file if it already exists. |
+
+**Examples**
+
+```bash
+altertable app pull APP-1
+altertable app pull APP-1 --file apps/revenue.tsx
+altertable app pull APP-1 --file - | less
 ```
 
 #### `altertable app update`

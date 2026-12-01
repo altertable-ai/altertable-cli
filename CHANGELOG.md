@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - List running queries with `altertable query list`.
 - Monitor running queries with `altertable query top`: start time, elapsed time, progress, processed and estimated rows, compute size, worker, memory, disk, and client. Sort with `--sort elapsed|progress|rows|memory|disk`, and add `--watch` (`-w`) to refresh every second until Ctrl+C.
 - Preview a single-file data app locally with `altertable app dev --file index.tsx`. The file's `defineDataApp` scope must match the selected profile, and queries run through the CLI's loopback proxy.
+- Download a hosted data app's source with `altertable app pull APP-1`, to preview it with `app dev --file` and send it back with `app update`. It writes `index.tsx` by default, keeps an existing file unless `--force` is passed, and prints to stdout with `--file -`.
 
 ### Changed
 
