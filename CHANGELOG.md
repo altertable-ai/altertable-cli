@@ -61,6 +61,14 @@ If credentials were saved inside a project, sign in again after upgrading and re
 
 - Generate and upgrade local data apps with `@altertable/data-app` 0.68.0, using app declarations and registered SQL parameters.
 
+## [1.17.0](https://github.com/altertable-ai/altertable-cli/compare/v1.16.0...v1.17.0) (2026-12-01)
+
+
+### Features
+
+* **app:** add pull command to download a data app's source ([#195](https://github.com/altertable-ai/altertable-cli/issues/195)) ([2be218b](https://github.com/altertable-ai/altertable-cli/commit/2be218b79e3ea391c5e478f2c23d5fe849bd8c8a))
+* **app:** adopt data-app SDK 0.81.0 ([#194](https://github.com/altertable-ai/altertable-cli/issues/194)) ([df2c02e](https://github.com/altertable-ai/altertable-cli/commit/df2c02e16f1768ebcae58097610a845c60fdbd1c))
+
 ## [1.16.0](https://github.com/altertable-ai/altertable-cli/compare/v1.15.1...v1.16.0) (2026-11-23)
 
 
