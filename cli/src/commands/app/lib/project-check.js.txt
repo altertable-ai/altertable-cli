@@ -81,7 +81,17 @@ async function check() {
   if (process.argv[1] !== "--lakehouse") return;
   const { createDataClient } = await import("@altertable/data-app/client");
   const { localLakehouse } = await import("@altertable/data-app-bun");
-  const client = createDataClient({ operations, lakehouse: localLakehouse(process.env) });
+  const sqlLakehouse = localLakehouse(process.env);
+  // Since SDK 0.81, operations declare `queries` and clients run them by ID. Older clients run SQL.
+  const lakehouse = Object.values(operations).some((operation) => operation.queries)
+    ? {
+        async queryAllById(id, options) {
+          if (!Object.hasOwn(manifest.queries, id)) throw new Error(`Unknown query "${id}".`);
+          return sqlLakehouse.queryAll(manifest.queries[id].statement, options);
+        },
+      }
+    : sqlLakehouse;
+  const client = createDataClient({ operations, lakehouse });
   for (const [name, operation] of Object.entries(operations)) {
     for (const input of operation.checks) await client.query(name, input);
   }
