@@ -1,10 +1,11 @@
 import {
   buildDataAppHttpRequest,
+  dataAppSlugArg,
   readRequiredFile,
   type RemoteDataAppPayload,
   type PublishedDataApp,
 } from '@/commands/app/lib/remote.ts';
-import { optionalStringArg, stringArg } from '@/lib/args.ts';
+import { optionalStringArg } from '@/lib/args.ts';
 import { requireManagementPlane } from '@/lib/auth.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
@@ -44,10 +45,7 @@ export const appUpdateCommand = defineCommand({
     const env = requireManagementPlane(execution.profile, {
       requirement: 'Updating a data app requires the management API',
     });
-    const slug = stringArg(args, 'slug');
-    if (!slug || slug === '.' || slug === '..' || /[/\\?#]/.test(slug)) {
-      throw new CliError('Provide a data app slug, e.g. APP-1.');
-    }
+    const slug = dataAppSlugArg(args);
     const body = await updatePayload(args);
     if (Object.keys(body).length === 0) {
       throw new CliError(

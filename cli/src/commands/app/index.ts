@@ -3,6 +3,7 @@ import { appCreateCommand } from '@/commands/app/create.ts';
 import { appDevCommand } from '@/commands/app/dev.ts';
 import { appLintCommand } from '@/commands/app/lint.ts';
 import { appPublishCommand } from '@/commands/app/publish.ts';
+import { appPullCommand } from '@/commands/app/pull.ts';
 import { appUpdateCommand } from '@/commands/app/update.ts';
 import { appUpgradeCommand } from '@/commands/app/upgrade.ts';
 import { appValidateCommand } from '@/commands/app/validate.ts';
@@ -13,7 +14,7 @@ export const appCommand = defineCommand({
     name: 'app',
     commandGroup: 'platform',
     description:
-      'Create, develop, lint, build, and upgrade local data apps; validate, publish, and update data apps.',
+      'Create, develop, lint, build, and upgrade local data apps; validate, publish, pull, and update data apps.',
     examples: [
       'altertable app create my-app',
       'altertable app dev',
@@ -23,6 +24,7 @@ export const appCommand = defineCommand({
       'altertable app upgrade',
       'altertable app validate --file index.tsx',
       "altertable app publish --title 'Revenue explorer' --file index.tsx",
+      'altertable app pull APP-1',
       'altertable app update APP-1 --file index.tsx',
     ],
   },
@@ -34,6 +36,7 @@ export const appCommand = defineCommand({
     upgrade: appUpgradeCommand,
     validate: appValidateCommand,
     publish: appPublishCommand,
+    pull: appPullCommand,
     update: appUpdateCommand,
   },
 });
