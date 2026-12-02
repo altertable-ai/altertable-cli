@@ -23,7 +23,7 @@ test('distribution embeds a deterministic starter with an exact package pin and 
     ...starterPackage.dependencies,
     '@altertable/data-app-manifest': recommendedDataAppVersion(dataAppPayload),
   });
-  expect(payload.filePreview['bun.lock']).toContain('typescript');
+  expect(payload.filePreview['bun.lock']).toContain('oxc-parser');
   expect(payload.filePreview['extract-manifest.js']).toContain(
     'extractDataAppManifest'
   );

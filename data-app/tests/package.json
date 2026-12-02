@@ -16,7 +16,7 @@
     "typescript": "7.0.2"
   },
   "dependencies": {
-    "@altertable/data-app": "0.81.0",
-    "@altertable/data-app-bun": "0.81.0"
+    "@altertable/data-app": "0.82.0",
+    "@altertable/data-app-bun": "0.82.0"
   }
 }

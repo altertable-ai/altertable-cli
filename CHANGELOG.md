@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Generate, preview, and upgrade data apps with data-app 0.81.0. New projects use the published starter with view-bound widgets and a shared `app.ts` declaration; directory and file previews verify its scope statically. Page refreshes reload the whole page, and links can focus a single widget. `app lint --lakehouse` supports apps on both the new query-ID clients and earlier SQL clients. Upgrades preserve existing source and identity; source changes for breaking SDK releases remain author-owned.
+- Generate, preview, and upgrade data apps with data-app 0.82.0. New projects use the published starter with view-bound widgets and a shared `app.ts` declaration; directory and file previews verify its scope statically. Page refreshes reload the whole page, and links can focus a single widget. `app lint --lakehouse` supports apps on both the new query-ID clients and earlier SQL clients. Upgrades preserve existing source and identity; source changes for breaking SDK releases remain author-owned.
 - Raise the default `--connect-timeout` from 5 to 30 seconds, so queries that take a few seconds to start responding no longer time out.
 - Timeout errors now name the CLI flag that fired, explain that the limit is client-side (the request may still be running on the server, and slow networks can cause it), and say how to raise it.
 
