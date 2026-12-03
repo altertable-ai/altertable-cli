@@ -10,8 +10,8 @@
         "yaml": "2.9.0",
       },
       "devDependencies": {
-        "@altertable/data-app-examples": "0.81.0",
-        "@altertable/data-app-manifest": "0.81.0",
+        "@altertable/data-app-examples": "0.82.1",
+        "@altertable/data-app-manifest": "0.82.1",
         "@types/bun": "1.4.3",
         "eslint-plugin-no-relative-import-paths": "1.6.1",
         "knip": "6.32.2",
@@ -25,9 +25,9 @@
     },
   },
   "packages": {
-    "@altertable/data-app-examples": ["@altertable/data-app-examples@0.81.0", "", {}, "sha512-+G7E+M7R7jyotoBqUjtwLzq2i+08ja/UoqjmEWafLWcMUh1BzkjRlSkt/X31wDilnWhSDq14qMqrONtU/Ogqbw=="],
+    "@altertable/data-app-examples": ["@altertable/data-app-examples@0.82.1", "", {}, "sha512-XvRfICNGmnXe6R4HwJvaSF7Gy5ww5r3Z7wYse9GyqW5xS1vPwZeUOF6W+0PpyyeqkBSZ82jkp6xZo2NlwE/7wg=="],
 
-    "@altertable/data-app-manifest": ["@altertable/data-app-manifest@0.81.0", "", { "dependencies": { "typescript": "5.9.3" } }, "sha512-9ohq4YPoiXuBforBamI3jTj9qdFCJ3RvgZ5LjUaCXlmgMXuy+6iJC3smvTZOSvtoudhKz+0cVQ4UN/hTdw8E7Q=="],
+    "@altertable/data-app-manifest": ["@altertable/data-app-manifest@0.82.1", "", { "dependencies": { "typescript": "5.9.3" } }, "sha512-lwcKnPHi8GCf0Hn6X0oMhvGJH8ydIjQds/HSqWuAiLSwLA7islmd6tlxMpzCS6XvHevTFrG2vu6D1wp8VgkfZA=="],
 
     "@babel/code-frame": ["@babel/code-frame@7.29.7", "", { "dependencies": { "@babel/helper-validator-identifier": "^7.29.7", "js-tokens": "^4.0.0", "picocolors": "^1.1.1" } }, "sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw=="],
 

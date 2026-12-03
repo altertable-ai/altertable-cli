@@ -6,11 +6,11 @@
     "dev": "data-app-preview"
   },
   "dependencies": {
-    "@altertable/data-app": "0.81.0",
-    "@altertable/data-app-bun": "0.81.0",
-    "@altertable/data-app-react": "0.81.0",
+    "@altertable/data-app": "0.82.1",
+    "@altertable/data-app-bun": "0.82.1",
+    "@altertable/data-app-react": "0.82.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "@altertable/data-app-manifest": "0.81.0"
+    "@altertable/data-app-manifest": "0.82.1"
   }
 }
