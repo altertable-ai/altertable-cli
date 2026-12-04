@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "cliVersion": "1.17.0",
+  "cliVersion": "1.18.0",
   "globalOptions": [
     {
       "name": "help",
