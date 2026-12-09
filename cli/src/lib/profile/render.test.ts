@@ -7,10 +7,10 @@ import {
 } from '@/lib/profile/render.ts';
 
 const profile: ProfileInspect = {
-  name: 'acme_prod',
+  name: 'brightfold_prod',
   active: true,
-  config_file: '/config/profiles/acme_prod/config',
-  organization: { slug: 'acme' },
+  config_file: '/config/profiles/brightfold_prod/config',
+  organization: { slug: 'brightfold' },
   principal: {},
   environment: 'production',
   endpoints: {},

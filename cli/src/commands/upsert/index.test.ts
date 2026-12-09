@@ -16,7 +16,10 @@ afterEach(() => workspace.cleanup());
 
 describe('upsert command', () => {
   test('sends the primary key without an upload mode', async () => {
-    const uploadFile = workspace.writeFile('data.csv', 'id,name\n1,Alice');
+    const uploadFile = workspace.writeFile(
+      'data.csv',
+      'id,name\n1,Harbor Studio'
+    );
     workspace.writeMocks([
       { urlPattern: '/upsert', method: 'POST', body: '{"ok":true}' },
     ]);

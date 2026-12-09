@@ -42,7 +42,7 @@ async function prepare(source: string): Promise<string> {
 
 test('prepares a reusable dev project from the released manifest without executing the app', async () => {
   const directory = await prepare(
-    `${app('{ organization: "acme", environment: "production" }')}
+    `${app('{ organization: "brightfold", environment: "production" }')}
 throw new Error("must not execute");`
   );
   const manifest = JSON.parse(
@@ -56,7 +56,9 @@ throw new Error("must not execute");`
   );
   expect(existsSync(join(directory, 'server.ts'))).toBe(false);
   expect(
-    await prepare(app('{ organization: "acme", environment: "production" }'))
+    await prepare(
+      app('{ organization: "brightfold", environment: "production" }')
+    )
   ).toBe(directory);
 });
 
@@ -68,7 +70,7 @@ test('rejects invalid declarations and mismatched scopes before launching the pr
   for (const scope of [
     'null',
     '{}',
-    '{ organization: "acme", environment: "staging" }',
+    '{ organization: "brightfold", environment: "staging" }',
   ]) {
     await rejects(prepare(app(scope)), /data app file scope does not match/);
   }

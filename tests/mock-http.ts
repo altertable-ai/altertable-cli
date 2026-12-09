@@ -1,3 +1,5 @@
+import { brightfold } from "../cli/src/test-utils/world.ts";
+
 type HttpMethod = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 
 export type MockHttpResponse = {
@@ -45,8 +47,8 @@ export function textMock(
 }
 
 export function whoamiMock(
-  principal: Principal = { type: "User", name: "Jane", email: "j@x.io" },
-  organization: Organization = { name: "Acme", slug: "acme" },
+  principal: Principal = brightfold.user,
+  organization: Organization = brightfold.organization,
 ): MockHttpResponse[] {
   return [jsonMock("GET", "/whoami", { principal, organization })];
 }
@@ -58,18 +60,8 @@ export function catalogsMock({
   databaseEngine?: string;
   includeCreate?: boolean;
 } = {}): MockHttpResponse[] {
-  const database = {
-    name: "My Cat",
-    slug: "my-cat",
-    engine: databaseEngine,
-    catalog: "my_cat",
-  };
-  const connection = {
-    name: "Prod PG",
-    slug: "prod-pg",
-    engine: "postgres",
-    catalog: "prod_pg",
-  };
+  const database = { ...brightfold.warehouse, engine: databaseEngine };
+  const connection = brightfold.appReplica;
 
   return [
     ...(includeCreate ? [jsonMock("POST", "/environments/production/databases", { database })] : []),

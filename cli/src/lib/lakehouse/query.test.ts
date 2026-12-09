@@ -29,8 +29,8 @@ import { getCliRuntime, refreshCliRuntimeContext } from '@/lib/runtime.ts';
 const SAMPLE_NDJSON = [
   '{"statement":"SELECT 1","session_id":"abc","query_id":"def"}',
   '["id","name"]',
-  '[1,"Alice"]',
-  '[2,"Bob"]',
+  '[1,"Harbor Studio"]',
+  '[2,"Juniper Labs"]',
 ].join('\n');
 
 let testHome = '';
@@ -63,8 +63,8 @@ describe('parseLakehouseQueryResponse', () => {
     expect(result.metadata.session_id).toBe('abc');
     expect(result.columns).toEqual(['id', 'name']);
     expect(result.rows).toEqual([
-      [1, 'Alice'],
-      [2, 'Bob'],
+      [1, 'Harbor Studio'],
+      [2, 'Juniper Labs'],
     ]);
   });
 
@@ -73,7 +73,7 @@ describe('parseLakehouseQueryResponse', () => {
       [
         '{"statement":"SELECT * FROM users"}',
         '[{"name":"id","type":"integer"},{"name":"name","type":"varchar"}]',
-        '{"id":1,"name":"Alice"}',
+        '{"id":1,"name":"Harbor Studio"}',
         '',
       ].join('\n')
     );
@@ -82,7 +82,7 @@ describe('parseLakehouseQueryResponse', () => {
       { name: 'id', type: 'integer' },
       { name: 'name', type: 'varchar' },
     ]);
-    expect(result.rows).toEqual([{ id: 1, name: 'Alice' }]);
+    expect(result.rows).toEqual([{ id: 1, name: 'Harbor Studio' }]);
   });
 
   test('treats a non-column second line as the first row', () => {
@@ -350,7 +350,7 @@ describe('executeLakehouseQuery', () => {
 
 describe('executeLakehouseQueryBytes', () => {
   test('streams raw response bytes for API-native formats', async () => {
-    const csvBody = 'id,name\n1,Alice\n';
+    const csvBody = 'id,name\n1,Harbor Studio\n';
     writeFileSync(
       mockFile,
       JSON.stringify([
@@ -374,7 +374,7 @@ describe('executeLakehouseQueryBytes', () => {
     }
     const body = Buffer.concat(chunks).toString('utf8');
     expect(body).toContain('id,name');
-    expect(body).toContain('1,Alice');
+    expect(body).toContain('1,Harbor Studio');
   });
 });
 
@@ -385,13 +385,13 @@ describe('query renderers', () => {
     const table = renderQueryOutputText(parsedResult, 'human');
     expect(table).toContain('id');
     expect(table).toContain('name');
-    expect(table).toContain('Alice');
-    expect(table).toContain('Bob');
+    expect(table).toContain('Harbor Studio');
+    expect(table).toContain('Juniper Labs');
   });
 
   test('renderQueryCsv outputs header and quoted values', () => {
     const csv = renderQueryCsv(parsedResult);
-    expect(csv).toBe('id,name\n1,Alice\n2,Bob');
+    expect(csv).toBe('id,name\n1,Harbor Studio\n2,Juniper Labs');
   });
 
   test('csvEscapeCell quotes commas, quotes, and newlines', () => {
@@ -414,7 +414,7 @@ describe('query renderers', () => {
     const names = getQueryColumnNames({
       metadata: {},
       columns: [],
-      rows: [{ id: 1, name: 'Alice' }],
+      rows: [{ id: 1, name: 'Harbor Studio' }],
     });
     expect(names).toEqual(['id', 'name']);
   });

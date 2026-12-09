@@ -121,7 +121,7 @@ describe('logout command', () => {
   });
 
   test('refuses for lakehouse-only environment configuration', async () => {
-    configSet('user', 'alice', 'default');
+    configSet('user', 'brightfold_prod', 'default');
     secretSet('lakehouse/password', 's3cret', 'default');
     process.env.ALTERTABLE_BASIC_AUTH_TOKEN = 'env-token';
 

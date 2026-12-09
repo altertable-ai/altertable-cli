@@ -98,7 +98,7 @@ export function configureNonTtyErrorMessage(): string {
   return (
     'Interactive configure requires a TTY. Examples:\n' +
     `  printf '%s' "$KEY" | altertable profile configure --api-key-stdin --env production\n` +
-    '  printf \'%s\' "$PASS" | altertable profile configure --user alice --password-stdin'
+    '  printf \'%s\' "$PASS" | altertable profile configure --user brightfold_prod --password-stdin'
   );
 }
 

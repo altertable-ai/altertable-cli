@@ -71,7 +71,7 @@ describe("altertable doctor", () => {
     expect(
       (
         await workspace.runCommand(
-          "altertable profile configure --user alice --password secret",
+          "altertable profile configure --user brightfold_prod --password secret",
         )
       ).exitCode,
     ).toBe(0);
@@ -80,10 +80,10 @@ describe("altertable doctor", () => {
         principal: {
           id: "user-1",
           type: "User",
-          name: "Jane",
-          email: "jane@example.com",
+          name: "Maya Okafor",
+          email: "maya.okafor@brightfold.io",
         },
-        organization: { id: "org-1", name: "Acme", slug: "acme" },
+        organization: { id: "org-1", name: "Brightfold", slug: "brightfold" },
         authentication_scope: "user",
       }),
       textMock(

@@ -42,12 +42,15 @@ afterEach(() => {
 describe('configureRunSet', () => {
   test('accumulates management and lakehouse credentials across invocations', async () => {
     await configureRunSet({ apiKey: 'atm_test', env: 'development' });
-    await configureRunSet({ user: 'alice', password: 'lakehouse-secret' });
+    await configureRunSet({
+      user: 'brightfold_prod',
+      password: 'lakehouse-secret',
+    });
 
     expect(secretGet('api-key', 'default')).toBe('atm_test');
     expect(configGet('api_key_env', 'default')).toBe('development');
     expect(secretGet('lakehouse/password', 'default')).toBe('lakehouse-secret');
-    expect(configGet('user', 'default')).toBe('alice');
+    expect(configGet('user', 'default')).toBe('brightfold_prod');
   });
 
   test('writes configuration and credentials to a named profile', async () => {
@@ -93,7 +96,10 @@ describe('configureRunSet', () => {
     runtime.output.writeHuman = line => printed.push(line);
 
     await runWithCliRuntime(runtime, () =>
-      configureRunSet({ user: 'alice', password: 'test-password-value' })
+      configureRunSet({
+        user: 'brightfold_prod',
+        password: 'test-password-value',
+      })
     );
 
     expect(printed.some(line => line.includes('--password-stdin'))).toBe(true);

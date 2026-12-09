@@ -43,8 +43,8 @@ function restoreTerminalColorForTests(): void {
 const SAMPLE_NDJSON = [
   '{"statement":"SELECT 1","session_id":"abc","query_id":"def"}',
   '["id","name"]',
-  '[1,"Alice"]',
-  '[2,"Bob"]',
+  '[1,"Harbor Studio"]',
+  '[2,"Juniper Labs"]',
 ].join('\n');
 
 const WIDE_RESULT = {
@@ -237,7 +237,7 @@ describe('renderQueryHumanOutput', () => {
     }
   });
 
-  test('narrow table unchanged for Alice/Bob sample', () => {
+  test('narrow table unchanged for Harbor Studio/Juniper Labs sample', () => {
     const output = renderQueryHumanOutput(parsedResult, {
       layout: 'table',
       maxColumnWidth: 32,
@@ -247,8 +247,8 @@ describe('renderQueryHumanOutput', () => {
     expect(output).toContain('│');
     expect(output).toContain('id');
     expect(output).toContain('name');
-    expect(output).toContain('Alice');
-    expect(output).toContain('Bob');
+    expect(output).toContain('Harbor Studio');
+    expect(output).toContain('Juniper Labs');
   });
 
   test('truncates long string columns in table layout', () => {
@@ -625,7 +625,7 @@ describe('renderQueryMarkdown', () => {
     const result = {
       metadata: { init_time_ms: 285 },
       columns: ['id', 'name'],
-      rows: [{ id: 1, name: 'Alice' }],
+      rows: [{ id: 1, name: 'Harbor Studio' }],
     };
     const output = renderQueryMarkdown(result, ['id', 'name'], {
       layout: 'table',
@@ -634,7 +634,7 @@ describe('renderQueryMarkdown', () => {
     });
     expect(output).toContain('| id | name |');
     expect(output).toContain('| --- | --- |');
-    expect(output).toContain('| 1 | Alice |');
+    expect(output).toContain('| 1 | Harbor Studio |');
     expect(output).toContain('<!-- 1 row in 285ms -->');
   });
 

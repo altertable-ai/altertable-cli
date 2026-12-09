@@ -16,10 +16,10 @@ const sampleRows: CatalogRow[] = [
   },
   {
     type: 'connection',
-    name: 'Prod PG',
+    name: 'App replica',
     slug: 'EXT-12',
     engine: 'postgres',
-    catalog: 'prod_pg',
+    catalog: 'app_replica',
   },
 ];
 
@@ -31,14 +31,14 @@ describe('formatCatalogsTable', () => {
     expect(output).toContain('database');
     expect(output).toContain('connection');
     expect(output.indexOf('ClickBench')).toBeLessThan(
-      output.indexOf('Prod PG')
+      output.indexOf('App replica')
     );
 
     const lines = output.split('\n');
     const blankLineIndex = lines.findIndex(line => line.trim() === '');
     expect(blankLineIndex).toBeGreaterThan(0);
     expect(lines[blankLineIndex - 1]).toContain('ClickBench');
-    expect(lines[blankLineIndex + 1]).toContain('Prod PG');
+    expect(lines[blankLineIndex + 1]).toContain('App replica');
   });
 });
 

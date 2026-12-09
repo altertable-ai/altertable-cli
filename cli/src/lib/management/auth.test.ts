@@ -83,7 +83,7 @@ describe('requireManagementPlane', () => {
   });
 
   test('reports the unconfigured management plane for a lakehouse-only profile', () => {
-    configSet('user', 'alice', profileName);
+    configSet('user', 'brightfold_prod', profileName);
     secretSet('lakehouse/password', 's3cret', profileName);
 
     expect(() =>

@@ -111,13 +111,13 @@ describe('buildAuthorizeUrl', () => {
           redirectUri: 'http://127.0.0.1:5000/callback',
           challenge: 'chal',
           state: 'st',
-          organization: 'acme & co',
+          organization: 'brightfold & co',
           environment: 'stage/blue',
         },
         'https://app.example.com/oauth'
       )
     );
-    expect(url.searchParams.get('organization')).toBe('acme & co');
+    expect(url.searchParams.get('organization')).toBe('brightfold & co');
     expect(url.searchParams.get('environment')).toBe('stage/blue');
     expect(url.searchParams.has('organization_slug')).toBe(false);
     expect(url.searchParams.has('environment_slug')).toBe(false);

@@ -17,15 +17,15 @@ describe("altertable catalog", () => {
     await workspace.setupHttpLog();
     await workspace.setupMockHttp(catalogsMock());
 
-    const result = await workspace.runCommand('altertable catalog create "My Cat"');
+    const result = await workspace.runCommand('altertable catalog create "Warehouse"');
 
     expect(result.exitCode).toBe(0);
     expect(await workspace.httpLogValue("METHOD")).toBe("POST");
     expect(await workspace.httpLogValue("URL")).toBe("https://app.altertable.ai/rest/v1/environments/production/databases");
     expect(await workspace.httpLogValue("AUTH")).toBe("Authorization: [REDACTED]");
     expect(await workspace.readHttpLog()).not.toContain("atm_test");
-    expect(await workspace.httpLogJsonValue("PAYLOAD")).toEqual({ engine: "altertable", name: "My Cat" });
-    expect(result.stdout).toContain('Created catalog "My Cat"');
+    expect(await workspace.httpLogJsonValue("PAYLOAD")).toEqual({ engine: "altertable", name: "Warehouse" });
+    expect(result.stdout).toContain('Created catalog "Warehouse"');
   });
 
   test("create requires a configured management plane", async () => {
@@ -61,21 +61,21 @@ describe("altertable catalog", () => {
     expect(result.exitCode).toBe(0);
     expect(urls.findIndex((url) => url.endsWith("/databases"))).toBeLessThan(urls.findIndex((url) => url.endsWith("/connections")));
     expect(result.stdout).toMatch(/SLUG\s+NAME\s+ENGINE\s+CATALOG\s+TYPE/);
-    expect(result.stdout.indexOf("my-cat")).toBeLessThan(result.stdout.indexOf("prod-pg"));
+    expect(result.stdout.indexOf("warehouse")).toBeLessThan(result.stdout.indexOf("app-replica"));
   });
 
   test("catalogs remains a callable hidden alias", async () => {
     await workspace.setupMockHttp(catalogsMock());
     const result = await workspace.runCommand("altertable catalogs");
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain("my-cat");
+    expect(result.stdout).toContain("warehouse");
   });
 
   test("catalogs create remains a callable hidden alias", async () => {
     await workspace.setupMockHttp(catalogsMock());
     const result = await workspace.runCommand("altertable catalogs create Analytics");
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain('Created catalog "My Cat"');
+    expect(result.stdout).toContain('Created catalog "Warehouse"');
   });
 
   test("--agent returns a structured catalogs envelope", async () => {
@@ -92,8 +92,8 @@ describe("altertable catalog", () => {
     const result = await workspace.runCommand("altertable catalog");
 
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toMatch(/^my-cat\s+.*altertable/m);
-    expect(result.stdout).toMatch(/^prod-pg\s+.*postgres/m);
+    expect(result.stdout).toMatch(/^warehouse\s+.*altertable/m);
+    expect(result.stdout).toMatch(/^app-replica\s+.*postgres/m);
   });
 
   test("list hard-fails when a management request fails", async () => {

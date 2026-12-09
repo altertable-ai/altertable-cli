@@ -45,5 +45,6 @@ Point it at the mock on port 15000 when the command needs the lakehouse. Never p
 ## Test hygiene
 
 - Tests set `ALTERTABLE_SECRET_BACKEND=file` and a temporary `ALTERTABLE_CONFIG_HOME`. Never commit credentials.
+- Use the Brightfold world from `cli/src/test-utils/world.ts` for organizations, people, profiles, catalogs, and rows in tests, help examples, and docs. `tests/mock-http.ts` defaults to it.
 - Assert redacted HTTP logs with `setupHttpLog` and `readHttpLog` from `tests/helpers.ts`.
 - Lakehouse endpoint coverage lives in the [spec conformance table](../../../DEVELOPMENT.md#cli-spec-conformance-lakehouse).

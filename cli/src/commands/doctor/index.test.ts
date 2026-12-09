@@ -17,13 +17,13 @@ const VALID_WHOAMI = {
   principal: {
     id: 'user-1',
     type: 'User',
-    name: 'Jane',
-    email: 'jane@example.com',
+    name: 'Maya Okafor',
+    email: 'maya.okafor@brightfold.io',
   },
   organization: {
     id: 'org-1',
-    name: 'Acme',
-    slug: 'acme',
+    name: 'Brightfold',
+    slug: 'brightfold',
   },
   authentication_scope: 'user',
 };
@@ -80,7 +80,7 @@ describe('doctor command', () => {
     });
     await runWithCliRuntime(runtime, async () => {
       await configureRunSet({ apiKey: 'atm_test', env: 'production' });
-      await configureRunSet({ user: 'alice', password: 'secret' });
+      await configureRunSet({ user: 'brightfold_prod', password: 'secret' });
     });
     writeFileSync(
       mockFile,
@@ -107,7 +107,9 @@ describe('doctor command', () => {
         expect.objectContaining({
           id: 'management.api',
           status: 'pass',
-          message: expect.stringContaining('Jane <jane@example.com>'),
+          message: expect.stringContaining(
+            'Maya Okafor <maya.okafor@brightfold.io>'
+          ),
         }),
         expect.objectContaining({ id: 'lakehouse.api', status: 'pass' }),
       ])
@@ -182,7 +184,7 @@ describe('doctor command', () => {
     });
     await runWithCliRuntime(runtime, async () => {
       await configureRunSet({ apiKey: 'atm_test', env: 'production' });
-      await configureRunSet({ user: 'alice', password: 'secret' });
+      await configureRunSet({ user: 'brightfold_prod', password: 'secret' });
     });
     writeFileSync(
       mockFile,

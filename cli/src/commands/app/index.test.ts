@@ -23,7 +23,7 @@ beforeEach(() => {
   workspace.writeFile(
     'app/app.ts',
     `import { defineDataApp } from '@altertable/data-app';
-export const dataApp = defineDataApp({ title: 'Test', scope: { organization: 'acme', environment: 'production' }, queries: {} });`
+export const dataApp = defineDataApp({ title: 'Test', scope: { organization: 'brightfold', environment: 'production' }, queries: {} });`
   );
   workspace.writeFile(
     'app/package.json',
@@ -81,7 +81,7 @@ describe('app commands', () => {
     workspace.writeFile(
       'app/app.ts',
       `import { defineDataApp } from '@altertable/data-app';
-defineDataApp({ title: 'Test', scope: { organization: 'acme', environment: 'staging' }, queries: {} });`
+defineDataApp({ title: 'Test', scope: { organization: 'brightfold', environment: 'staging' }, queries: {} });`
     );
     const error = await runAppCommand(['app', 'dev', '--dir', directory]).catch(
       (error: unknown) => error
@@ -221,7 +221,7 @@ defineDataApp({ title: 'Test', scope: { organization: 'acme', environment: 'stag
     const file = workspace.writeFile(
       'index.tsx',
       `import { defineDataApp } from "@altertable/data-app";
-defineDataApp({ title: "Test", scope: { organization: "acme", environment: "staging" } });`
+defineDataApp({ title: "Test", scope: { organization: "brightfold", environment: "staging" } });`
     );
     async function failure(args: string[]): Promise<unknown> {
       return runAppCommand(['app', 'dev', ...args]).catch(

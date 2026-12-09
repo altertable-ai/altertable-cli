@@ -61,13 +61,13 @@ describe('auth', () => {
   });
 
   test('resolves lakehouse and management credentials independently', () => {
-    configSet('user', 'alice', profileName);
+    configSet('user', 'brightfold_prod', profileName);
     secretSet('lakehouse/password', 'lakehouse-secret', profileName);
     secretSet('api-key', 'atm_test', profileName);
 
-    const lakehouseToken = Buffer.from('alice:lakehouse-secret').toString(
-      'base64'
-    );
+    const lakehouseToken = Buffer.from(
+      'brightfold_prod:lakehouse-secret'
+    ).toString('base64');
     expect(getLakehouseAuthHeader(profileName)).toBe(
       `Authorization: Basic ${lakehouseToken}`
     );
@@ -93,15 +93,15 @@ describe('auth', () => {
   });
 
   test('ignores environment credentials for stored profiles', () => {
-    configSet('user', 'alice', profileName);
+    configSet('user', 'brightfold_prod', profileName);
     secretSet('lakehouse/password', 'lakehouse-secret', profileName);
     process.env.ALTERTABLE_LAKEHOUSE_USERNAME = 'env-user';
     process.env.ALTERTABLE_LAKEHOUSE_PASSWORD = 'env-pass';
     process.env.ALTERTABLE_BASIC_AUTH_TOKEN = 'env-basic-token';
 
-    const lakehouseToken = Buffer.from('alice:lakehouse-secret').toString(
-      'base64'
-    );
+    const lakehouseToken = Buffer.from(
+      'brightfold_prod:lakehouse-secret'
+    ).toString('base64');
     expect(getLakehouseAuthHeader(profileName)).toBe(
       `Authorization: Basic ${lakehouseToken}`
     );
@@ -130,11 +130,11 @@ describe('auth', () => {
   });
 
   test('getLakehouseCredentialPair returns stored username/password credentials', () => {
-    configSet('user', 'alice', profileName);
+    configSet('user', 'brightfold_prod', profileName);
     secretSet('lakehouse/password', 's3cret', profileName);
 
     expect(getLakehouseCredentialPair(profileName)).toEqual({
-      user: 'alice',
+      user: 'brightfold_prod',
       password: 's3cret',
     });
   });
@@ -142,12 +142,12 @@ describe('auth', () => {
   test('getLakehouseCredentialPair decodes a stored basic token', () => {
     secretSet(
       'lakehouse/basic-token',
-      Buffer.from('alice:s3cret').toString('base64'),
+      Buffer.from('brightfold_prod:s3cret').toString('base64'),
       profileName
     );
 
     expect(getLakehouseCredentialPair(profileName)).toEqual({
-      user: 'alice',
+      user: 'brightfold_prod',
       password: 's3cret',
     });
   });
@@ -155,12 +155,12 @@ describe('auth', () => {
   test('getLakehouseCredentialPair preserves colons in decoded passwords', () => {
     secretSet(
       'lakehouse/basic-token',
-      Buffer.from('alice:pa:ss:word').toString('base64'),
+      Buffer.from('brightfold_prod:pa:ss:word').toString('base64'),
       profileName
     );
 
     expect(getLakehouseCredentialPair(profileName)).toEqual({
-      user: 'alice',
+      user: 'brightfold_prod',
       password: 'pa:ss:word',
     });
   });

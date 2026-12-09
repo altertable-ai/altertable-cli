@@ -263,13 +263,13 @@ describe('app create', () => {
 
   test.each([
     "O'Brien",
-    'Acme "North" & Co',
+    'Brightfold "North" & Co',
     `A'B"C`,
     `A'B'C"D`,
     String.raw`O'Brien\North`,
   ])('creates a formatted app for organization %s', async organization => {
     ensureProfileExists('special');
-    configSet('organization_slug', 'acme', 'special');
+    configSet('organization_slug', 'brightfold', 'special');
     configSet('organization_name', organization, 'special');
     configSet('api_key_env', 'production', 'special');
     const directory = join(home, 'special-app');

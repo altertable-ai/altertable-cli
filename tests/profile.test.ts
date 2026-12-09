@@ -13,48 +13,48 @@ describe("profile switching", () => {
   });
 
   beforeEach(async () => {
-    await seedAcmeProfiles(workspace);
+    await seedBrightfoldProfiles(workspace);
   });
 
   test("profile list shows configured org/env profiles", async () => {
     const result = await workspace.runCommand("altertable profile list");
 
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain("acme_staging");
-    expect(result.stdout).toContain("acme_production");
-    expect(result.stdout).toContain("acme");
+    expect(result.stdout).toContain("brightfold_staging");
+    expect(result.stdout).toContain("brightfold_production");
+    expect(result.stdout).toContain("brightfold");
   });
 
   test("profile switch and current update active profile", async () => {
-    expect((await workspace.runCommand("altertable profile switch acme_staging")).exitCode).toBe(0);
+    expect((await workspace.runCommand("altertable profile switch brightfold_staging")).exitCode).toBe(0);
     const result = await workspace.runCommand("altertable profile current");
 
     expect(result.exitCode).toBe(0);
-    expect(result.stdout.trim()).toBe("acme_staging");
+    expect(result.stdout.trim()).toBe("brightfold_staging");
   });
 
   test("active profile and --profile flag select different identities", async () => {
-    expect((await workspace.runCommand("altertable profile switch acme_staging")).exitCode).toBe(0);
+    expect((await workspace.runCommand("altertable profile switch brightfold_staging")).exitCode).toBe(0);
     let result = await workspace.runCommand("altertable profile show");
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain("acme_staging");
+    expect(result.stdout).toContain("brightfold_staging");
     expect(result.stdout).toContain("staging");
 
-    result = await workspace.runCommand("altertable --profile acme_production profile show");
+    result = await workspace.runCommand("altertable --profile brightfold_production profile show");
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain("acme_production");
+    expect(result.stdout).toContain("brightfold_production");
     expect(result.stdout).toContain("production");
   });
 
   test("rename carries the active profile", async () => {
-    expect((await workspace.runCommand("altertable profile switch acme_staging")).exitCode).toBe(0);
+    expect((await workspace.runCommand("altertable profile switch brightfold_staging")).exitCode).toBe(0);
     expect(
-      (await workspace.runCommand("altertable profile rename acme_staging acme_stage")).exitCode,
+      (await workspace.runCommand("altertable profile rename brightfold_staging brightfold_stage")).exitCode,
     ).toBe(0);
     const result = await workspace.runCommand("altertable profile current");
 
     expect(result.exitCode).toBe(0);
-    expect(result.stdout.trim()).toBe("acme_stage");
+    expect(result.stdout.trim()).toBe("brightfold_stage");
   });
 
   test("profile configure, status, env, and delete cover metadata workflows", async () => {
@@ -67,7 +67,7 @@ describe("profile switching", () => {
     ).toBe(0);
     await workspace.setupMockHttp([
       jsonMock("GET", "/whoami", {
-        principal: { type: "User", name: "Jane", email: "jane@example.com" },
+        principal: { type: "User", name: "Maya Okafor", email: "maya.okafor@brightfold.io" },
         organization: { name: "Globex", slug: "globex" },
       }),
     ]);
@@ -80,7 +80,7 @@ describe("profile switching", () => {
     expect(result.exitCode).toBe(0);
     expect(result.stdout.trim()).toBe('export ALTERTABLE_PROFILE="globex_dev"');
 
-    expect((await workspace.runCommand("altertable profile switch acme_staging")).exitCode).toBe(0);
+    expect((await workspace.runCommand("altertable profile switch brightfold_staging")).exitCode).toBe(0);
     result = await workspace.runCommand("altertable profile delete globex_dev --yes");
     expect(result.exitCode).toBe(0);
     result = await workspace.runCommand("altertable profile list");
@@ -114,7 +114,7 @@ describe("profile switching", () => {
     expect(login.stderr).toContain("ALTERTABLE_API_KEY");
     expect(login.stderr).toContain("set (hidden)");
 
-    const use = await workspace.runCommand("altertable profile switch acme_staging", {
+    const use = await workspace.runCommand("altertable profile switch brightfold_staging", {
       env: { ALTERTABLE_API_KEY: "atm_env" },
     });
     expect(use.exitCode).not.toBe(0);
@@ -132,7 +132,7 @@ describe("profile switching", () => {
     );
     expect(created.stderr).toContain("ALTERTABLE_ENV");
 
-    const switched = await workspace.runCommand("altertable profile switch acme_staging", {
+    const switched = await workspace.runCommand("altertable profile switch brightfold_staging", {
       env: { ALTERTABLE_LAKEHOUSE_USERNAME: "u", ALTERTABLE_LAKEHOUSE_PASSWORD: "p" },
     });
     expect(switched.exitCode).not.toBe(0);
@@ -151,21 +151,21 @@ describe("profile switching", () => {
 
   test("env configuration rejects an explicit profile selection", async () => {
     const flagged = await workspace.runCommand(
-      'altertable query "SELECT 1" --profile acme_staging',
+      'altertable query "SELECT 1" --profile brightfold_staging',
       {
         env: { ALTERTABLE_API_KEY: "atm_env" },
       },
     );
     expect(flagged.exitCode).not.toBe(0);
-    expect(flagged.stderr).toContain('Cannot select profile "acme_staging" through --profile');
+    expect(flagged.stderr).toContain('Cannot select profile "brightfold_staging" through --profile');
     expect(flagged.stderr).toContain("ALTERTABLE_API_KEY");
 
     const inherited = await workspace.runCommand('altertable query "SELECT 1"', {
-      env: { ALTERTABLE_PROFILE: "acme_staging", ALTERTABLE_API_KEY: "atm_env" },
+      env: { ALTERTABLE_PROFILE: "brightfold_staging", ALTERTABLE_API_KEY: "atm_env" },
     });
     expect(inherited.exitCode).not.toBe(0);
     expect(inherited.stderr).toContain(
-      'Cannot select profile "acme_staging" through ALTERTABLE_PROFILE',
+      'Cannot select profile "brightfold_staging" through ALTERTABLE_PROFILE',
     );
   });
 
@@ -187,18 +187,18 @@ describe("profile switching", () => {
   });
 });
 
-async function seedAcmeProfiles(workspace: TestWorkspace): Promise<void> {
+async function seedBrightfoldProfiles(workspace: TestWorkspace): Promise<void> {
   expect(
     (
       await workspace.runCommand(
-        "altertable profile configure acme_staging --api-key atm_staging --env staging",
+        "altertable profile configure brightfold_staging --api-key atm_staging --env staging",
       )
     ).exitCode,
   ).toBe(0);
   expect(
     (
       await workspace.runCommand(
-        "altertable profile configure acme_production --api-key atm_prod --env production",
+        "altertable profile configure brightfold_production --api-key atm_prod --env production",
       )
     ).exitCode,
   ).toBe(0);

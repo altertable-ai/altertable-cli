@@ -11,10 +11,10 @@ import {
 } from '@/lib/profile/views.ts';
 
 const profile: ProfileInspect = {
-  name: 'acme_prod',
+  name: 'brightfold_prod',
   active: true,
-  config_file: '/config/profiles/acme_prod/config',
-  organization: { slug: 'acme', name: 'Acme Inc' },
+  config_file: '/config/profiles/brightfold_prod/config',
+  organization: { slug: 'brightfold', name: 'Brightfold Inc' },
   principal: {},
   environment: 'production',
   endpoints: { data_plane: 'https://api.example.com' },
@@ -25,7 +25,9 @@ const profile: ProfileInspect = {
 
 describe('profile views', () => {
   test('describes the profile list table', () => {
-    const summaries: ProfileSummary[] = [{ name: 'acme_prod', active: true }];
+    const summaries: ProfileSummary[] = [
+      { name: 'brightfold_prod', active: true },
+    ];
     const [section] = buildProfileListView(summaries).sections;
     const [block] = section?.blocks ?? [];
 
@@ -54,8 +56,8 @@ describe('profile views', () => {
     if (block?.kind === 'rows') {
       expect(block.rows).toEqual(
         expect.arrayContaining([
-          { label: 'Profile', value: 'acme_prod (active)' },
-          { label: 'Organization', value: 'acme' },
+          { label: 'Profile', value: 'brightfold_prod (active)' },
+          { label: 'Organization', value: 'brightfold' },
           {
             label: 'Data plane',
             value: [
@@ -72,8 +74,8 @@ describe('profile views', () => {
   });
 
   test('derives a shell export view from the profile selection', () => {
-    expect(buildProfileShellExportView('acme_prod')).toEqual({
-      env: { ALTERTABLE_PROFILE: 'acme_prod' },
+    expect(buildProfileShellExportView('brightfold_prod')).toEqual({
+      env: { ALTERTABLE_PROFILE: 'brightfold_prod' },
     });
   });
 
@@ -112,7 +114,7 @@ describe('profile views', () => {
     });
 
     expect(json).toMatchObject({
-      profile: { name: 'acme_prod' },
+      profile: { name: 'brightfold_prod' },
       verification: { configured: ['management'] },
     });
   });
