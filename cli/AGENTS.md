@@ -182,4 +182,4 @@ Example mock HTTP test pattern: command tests use `src/test-utils/lakehouse.ts` 
 - Dual-plane configure: one authentication mechanism per flag-based invocation; the interactive wizard may configure both planes in one session
 - HTTP log redaction in tests (`setupHttpLog` / `readHttpLog` in `tests/helpers.ts`)
 - `bin/altertable` launcher unchanged
-- No raw `console.log` in commands
+- No `console.*`, `fetch`, `process.env`, or `process.exit` in `src/` outside the files that implement them; oxlint enforces this (see the [platform catalog](../.agents/skills/cli-mode/platform.md))

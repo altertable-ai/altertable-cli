@@ -22,7 +22,8 @@
   "scripts": {
     "dev": "bun run src/cli.ts",
     "typecheck": "bun node_modules/typescript-checker/bin/tsc --noEmit",
-    "lint": "oxlint --type-aware",
+    "lint": "oxlint --type-aware && bun run lint:skills",
+    "lint:skills": "bun run scripts/lint-skills.ts",
     "lint:fix": "oxlint --type-aware --fix",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
