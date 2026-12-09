@@ -40,10 +40,12 @@ Paste each file's Markdown into the PR body, following `.github/pull_request_tem
 
 Use a recording only when the change moves over time. If `vhs` is missing, ask the user before installing it with `brew install vhs`.
 
-1. Write a tape in the capture folder. Set `Set Width 1000`, `Set Height 500`, and `Env ALTERTABLE_CONFIG_HOME` to a temporary directory. Type at a person's pace and `Sleep` after each result so a reviewer can follow.
-2. Run `vhs NAME.tape` to write `NAME.mp4`.
-3. Watch it. Retake it if it shows a real path, profile, or token.
-4. Reference it as `![what it shows](./NAME.mp4)` in a body file, then run `gh pr edit --body-file BODY --attach NAME.mp4`. Read the body back with `gh pr view --json body --jq .body`: the reference must be a `user-attachments` URL. `--attach` needs `gh` 2.105 or later.
+1. Write a tape in the capture folder. Set `Set Width 1200`, `Set Height 640`, and `Env ALTERTABLE_CONFIG_HOME` to a temporary directory, plus the mock variables from [`verify-cli`](../verify-cli/SKILL.md). Set `Env PROMPT "$ "` so the prompt shows no path.
+2. Put setup, such as `alias altertable='<repo>/bin/altertable --no-agent'`, between `Hide` and `Show`. Seed data the flow needs, such as Brightfold accounts uploaded to `memory.main.accounts`.
+3. Type at a person's pace and `Sleep` after each result so a reviewer can follow. Add `Screenshot NAME.png` at the frame that best shows the change, for a still to go with the video.
+4. Give `Output` and `Screenshot` file names relative to the capture folder; vhs rejects bare absolute paths. Run `vhs NAME.tape` from that folder.
+5. Watch it. Retake it if it shows a real path, profile, or token.
+6. Reference it as `![what it shows](./NAME.mp4)` in a body file, then run `gh pr edit --body-file BODY --attach NAME.mp4`. Read the body back with `gh pr view --json body --jq .body`: the reference must be a `user-attachments` URL. `--attach` needs `gh` 2.105 or later.
 
 ## Clean up
 
