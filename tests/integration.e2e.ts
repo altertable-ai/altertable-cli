@@ -44,12 +44,12 @@ describe("lakehouse integration flows", () => {
 
     result = await workspace.runCommand('altertable --json query "SELECT * FROM cli_test ORDER BY id"');
     expect(result.exitCode).toBe(0);
-    expect(JSON.parse(result.stdout).columns[0]).toBe("id");
+    expect(JSON.parse(result.stdout).columns[0]).toEqual({ name: "id", type: "BIGINT" });
     expect(JSON.parse(result.stdout).rows[0][1]).toBe("Alice");
 
     result = await workspace.runCommand('altertable --agent query "SELECT * FROM cli_test ORDER BY id"');
     expect(result.exitCode).toBe(0);
-    expect(JSON.parse(result.stdout).columns[0]).toBe("id");
+    expect(JSON.parse(result.stdout).columns[0]).toEqual({ name: "id", type: "BIGINT" });
 
     result = await workspace.runCommand('altertable --agent query "SELECT 1" --layout table');
     expect(result.exitCode).not.toBe(0);
