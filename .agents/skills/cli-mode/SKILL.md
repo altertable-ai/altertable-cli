@@ -38,4 +38,5 @@ Your final report and PR description name each principle that changed a decision
 
 - Code that crosses a module boundary gets a sketch first: types and call sites, written from the caller's side.
 - A new cross-cutting concern, such as output, HTTP, config, or errors, starts from the [platform catalog](platform.md). Extend the listed API instead of building a local variant.
+- Any code change ends with [`verify-cli`](../verify-cli/SKILL.md).
 - Code shared by two command families moves to `cli/src/lib/`; code used by one family stays in its `lib/`.

@@ -12,4 +12,4 @@ Management REST operations reach users through `altertable api`, not dedicated s
    bin/altertable api /new_resource -f key=value
    ```
 
-5. Verify with `bun run check --quick`.
+5. Verify through [`verify-cli`](../../verify-cli/SKILL.md).

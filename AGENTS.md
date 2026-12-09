@@ -9,6 +9,7 @@ Altertable CLI — a TypeScript/Bun command-line tool for querying and managing 
 ## How we work
 
 - Start every task with [`cli-mode`](.agents/skills/cli-mode/SKILL.md). It picks the playbook, principles, and domain skills for the change.
+- Verify every code change with [`verify-cli`](.agents/skills/verify-cli/SKILL.md).
 - Skills live in `.agents/skills/`; Claude Code reads them through the `.claude/skills` link.
 
 ## Where to work

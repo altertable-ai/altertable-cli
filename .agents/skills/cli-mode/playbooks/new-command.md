@@ -9,4 +9,4 @@
 7. Throw `CliError` or `ConfigurationError` with the right exit code for anything the user can fix.
 8. Add `<name>.test.ts` beside the command. Add a case in `tests/` only for behavior a user sees end to end.
 9. Run `bun run --cwd cli generate:commands` to refresh `COMMANDS.md` and `cli-reference.json`.
-10. Verify with `bun run check --quick`, then run the new command through `bin/altertable`.
+10. Verify through [`verify-cli`](../../verify-cli/SKILL.md).

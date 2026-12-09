@@ -161,19 +161,7 @@ Step-by-step recipes for new commands, management operations, error contract cha
 
 ## Testing guide
 
-| Change type          | Run                                              |
-| -------------------- | ------------------------------------------------ |
-| lib pure function    | `cd cli && bun test path/to.test.ts`             |
-| command validation   | colocated `src/commands/<family>/<name>.test.ts` |
-| HTTP behavior        | mock file via `ALTERTABLE_MOCK_HTTP_FILE`        |
-| end-to-end lakehouse | `bun run check --integration`                    |
-| completion structure | `cd cli && bun test src/commands/completion`     |
-
-Test env vars: `ALTERTABLE_CONFIG_HOME`, `ALTERTABLE_SECRET_BACKEND=file`, `ALTERTABLE_MOCK_HTTP_FILE`, `ALTERTABLE_HTTP_LOG`.
-
-Lakehouse endpoint coverage: [DEVELOPMENT.md spec conformance table](../DEVELOPMENT.md#cli-spec-conformance-lakehouse).
-
-Example mock HTTP test pattern: command tests use `src/test-utils/lakehouse.ts` with `ALTERTABLE_MOCK_HTTP_FILE`. Root black-box tests use `tests/helpers.ts`.
+Which tests to run for each kind of change, and how to hand reviewers a command, live in [`verify-cli`](../.agents/skills/verify-cli/SKILL.md).
 
 ## Invariants (do not break)
 
