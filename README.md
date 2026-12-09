@@ -601,7 +601,7 @@ Human mode defaults management list/get output to tables unless `--format` is se
 
 JSON error objects on stderr have the following fields: `error` (always `true`), `code` (stable snake_case identifier), `message`, `exit_code`, and optional `details` and `status`.
 
-Warnings also go to stderr, before any error. With `--json`, each is a one-line object with `warning` (always `true`), `code`, and `message`, so stderr holds one JSON object per line. Warning codes are `deprecated`, `insecure_tls`, `plaintext_secret_storage`, and `secret_in_argv`. A deprecated flag or command still works; the warning says what to use instead.
+Warnings also go to stderr, before any error. With `--json` or `--agent`, each is a one-line object with `warning` (always `true`), `code`, and `message`, so stderr holds one JSON object per line. Warning codes are `deprecated`, `insecure_tls`, `plaintext_secret_storage`, and `secret_in_argv`. A deprecated flag or command still works; the warning says what to use instead. Human status lines, such as credential refresh notices, are left out in JSON mode. `--debug` adds plain-text `[DEBUG]` lines and stack traces, so leave it off when parsing stderr.
 
 ```bash
 if ! out=$(altertable --json profile show 2>err.json); then

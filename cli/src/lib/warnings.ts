@@ -14,7 +14,7 @@ export type CliWarning = {
   message: string;
 };
 
-export type CliWarningJson = CliWarning & { warning: true };
+type CliWarningJson = CliWarning & { warning: true };
 
 /**
  * Writes a warning on stderr, never stdout: a `[WARN] …` line for people, or a

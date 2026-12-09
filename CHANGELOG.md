@@ -30,7 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reject malformed data-app slugs and return an authorization error for malformed preview tokens.
 - Use standard retry backoff when a server sends a malformed `Retry-After` delay.
 - Cancel queries with `altertable query cancel <QUERY-ID>` alone, as the API now does. `--session-id` is no longer required; it is deprecated, hidden from help, and ignored with a `deprecated` warning.
-- Print a JSON result on stdout for `profile configure` with credential flags and for `logout` under `--json` or `--agent`, instead of human text. For example, `profile configure` prints `{ configured, profile, saved, environment }`.
+- Print a JSON result on stdout for `profile configure` with credential flags and for `logout` under `--json` or `--agent`, instead of human text. For example, `profile configure` prints `{ configured, profile, saved, environment }` and `logout` prints `{ cleared, kept_profile, removed_profiles }`. Status lines such as the credential refresh notice are no longer written to stderr in JSON mode.
 - Keep generated data app identities formatted when organization names contain apostrophes or quotation marks, so the first `app lint` passes.
 - Document the Windows PowerShell installation path, including Bun's native installer and the `bun.exe` requirement for npm launchers.
 - Store Windows credentials in the current user's Credential Manager by default, migrate existing file credentials after successful native storage, and fail closed on vault errors with the cause and how to opt out. `ALTERTABLE_SECRET_BACKEND=file` keeps the file backend, for example in CI.

@@ -194,6 +194,7 @@ describe("scriptable exit codes and JSON errors", () => {
       expect(loggedOut.exitCode).toBe(0);
       expect(JSON.parse(loggedOut.stdout)).toEqual({
         cleared: true,
+        kept_profile: null,
         removed_profiles: expect.arrayContaining(["staging"]),
       });
     } finally {

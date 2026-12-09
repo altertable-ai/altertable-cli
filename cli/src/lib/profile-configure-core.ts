@@ -250,15 +250,12 @@ export async function configureRunSet(
 
       markCurrentProfileUpdated(profileName);
 
-      const saved: ConfiguredSetting[] = [
-        ...(hasApiKey ? (['management_api_key'] as const) : []),
-        ...(hasLakehouseBasicToken ? (['lakehouse_basic_token'] as const) : []),
-        ...(hasLakehouseCredentials
-          ? (['lakehouse_credentials'] as const)
-          : []),
-        ...(dataPlaneUrl ? (['data_plane_url'] as const) : []),
-        ...(controlPlaneUrl ? (['control_plane_url'] as const) : []),
-      ];
+      const saved: ConfiguredSetting[] = [];
+      if (hasApiKey) saved.push('management_api_key');
+      if (hasLakehouseBasicToken) saved.push('lakehouse_basic_token');
+      if (hasLakehouseCredentials) saved.push('lakehouse_credentials');
+      if (dataPlaneUrl) saved.push('data_plane_url');
+      if (controlPlaneUrl) saved.push('control_plane_url');
       const summary = hasApiKey
         ? `Saved management API key for environment ${env}.`
         : hasLakehouseBasicToken
@@ -375,6 +372,7 @@ export async function configureRunClear(
       kind: 'normalized',
       data: {
         cleared: true,
+        kept_profile: null,
         removed_profiles: profiles.map(profile => profile.name),
       },
       humanText: renderDisplayText([

@@ -91,11 +91,7 @@ async function resolveCommand(command: Command): Promise<ResolvedCommand> {
   );
   const subcommandsByName = new Map<string, ResolvedSubcommand>();
   for (const { name, child, aliases, deprecated } of entries) {
-    const subcommand = {
-      name,
-      command: child,
-      ...(deprecated !== undefined ? { deprecated } : {}),
-    };
+    const subcommand = { name, command: child, deprecated };
     subcommandsByName.set(name, subcommand);
     for (const alias of aliases) subcommandsByName.set(alias, subcommand);
   }
