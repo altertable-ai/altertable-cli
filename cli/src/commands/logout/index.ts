@@ -15,8 +15,10 @@ export const logoutCommand = defineCommand({
       description: 'Keep the current profile and remove every other profile',
     },
   },
-  run({ args, sink }) {
+  async run({ args, sink }) {
     assertNoEnvConfigMode();
-    configureRunClear(sink, { exceptCurrent: Boolean(args['except-current']) });
+    await configureRunClear(sink, {
+      exceptCurrent: Boolean(args['except-current']),
+    });
   },
 });

@@ -12,13 +12,13 @@ import {
 } from '@/lib/config.ts';
 import { readEnv } from '@/lib/env.ts';
 import { CliError } from '@/lib/errors.ts';
-import { logWarn } from '@/lib/log.ts';
 import {
   assertSafeProfileName,
   ensureProfileId,
   getProfileId,
   isFromEnvProfile,
 } from '@/lib/profile-store.ts';
+import { writeCliWarning } from '@/lib/warnings.ts';
 import {
   createWindowsCredentialStore,
   fileCredentialRevision,
@@ -132,9 +132,10 @@ export function createSecretStore(
       secretProcess.platform === 'win32'
         ? 'Windows ACLs are not validated'
         : 'chmod 600';
-    logWarn(
-      `Storing secrets in plaintext at ${credentialsFile()} (${protection}). Prefer environment variables in CI.`
-    );
+    writeCliWarning({
+      code: 'plaintext_secret_storage',
+      message: `Storing secrets in plaintext at ${credentialsFile()} (${protection}). Prefer environment variables in CI.`,
+    });
     fileBackendWarned = true;
   }
 

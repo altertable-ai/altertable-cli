@@ -20,7 +20,7 @@ export const COMMAND_ARGUMENT_TYPES = [
 ] as const;
 export type CommandArgumentType = (typeof COMMAND_ARGUMENT_TYPES)[number];
 
-export type CommandArgument = {
+type CommandArgumentFields = {
   type?: CommandArgumentType;
   alias?: string | readonly string[];
   description?: string;
@@ -34,6 +34,27 @@ export type CommandArgument = {
   valueHint?: string;
   repeatable?: boolean;
 };
+
+/**
+ * A deprecated flag stays accepted so existing scripts keep working, is left
+ * out of help, completion, and generated docs, and prints a warning on stderr
+ * when passed. Only optional flags without a default can be deprecated.
+ */
+type DeprecatedCommandArgument = Omit<
+  CommandArgumentFields,
+  'type' | 'required' | 'default' | 'directRequired'
+> & {
+  type?: Exclude<CommandArgumentType, 'positional'>;
+  required?: false;
+  default?: undefined;
+  directRequired?: undefined;
+  /** What to do instead, as a sentence. */
+  deprecated: string;
+};
+
+export type CommandArgument =
+  | (CommandArgumentFields & { deprecated?: undefined })
+  | DeprecatedCommandArgument;
 
 export type CommandArguments = Record<string, CommandArgument>;
 export const ALTERTABLE_COMMAND_GROUPS = [
@@ -50,6 +71,11 @@ export type CommandMetadata = {
   alias?: string | readonly string[];
   examples?: readonly string[];
   hidden?: boolean;
+  /**
+   * What to do instead, as a sentence. A deprecated command still runs, is
+   * hidden like `hidden`, and prints a warning before running.
+   */
+  deprecated?: string;
   commandGroup?: AltertableCommandGroup;
   invocations?: readonly CommandInvocationKind[];
 };

@@ -14,6 +14,7 @@ import {
   type ExecutionContext,
 } from '@/lib/execution-context.ts';
 import { getCliRuntime } from '@/lib/runtime.ts';
+import { type CliWarning, writeCliWarning } from '@/lib/warnings.ts';
 
 type ParsedArgumentValue = string | boolean | string[] | undefined;
 type ParsedArguments = Record<string, ParsedArgumentValue>;
@@ -26,6 +27,7 @@ type OptionBinding = {
 type ResolvedSubcommand = {
   name: string;
   command: Command;
+  deprecated?: string;
 };
 
 type ResolvedCommand = {
@@ -40,6 +42,7 @@ type SelectedInvocation = {
   parent?: Command;
   commandPath: string[];
   commandTokenIndexes: ReadonlySet<number>;
+  deprecationWarnings: CliWarning[];
 };
 
 type SelectionValidation = 'strict' | 'lenient';
@@ -78,12 +81,17 @@ async function resolveCommand(command: Command): Promise<ResolvedCommand> {
       const metadata = await resolveCommandValue<CommandMetadata | undefined>(
         child.metadata ?? undefined
       );
-      return { name, child, aliases: stringList(metadata?.alias) };
+      return {
+        name,
+        child,
+        aliases: stringList(metadata?.alias),
+        deprecated: metadata?.deprecated,
+      };
     })
   );
   const subcommandsByName = new Map<string, ResolvedSubcommand>();
-  for (const { name, child, aliases } of entries) {
-    const subcommand = { name, command: child };
+  for (const { name, child, aliases, deprecated } of entries) {
+    const subcommand = { name, command: child, deprecated };
     subcommandsByName.set(name, subcommand);
     for (const alias of aliases) subcommandsByName.set(alias, subcommand);
   }
@@ -204,6 +212,7 @@ async function selectInvocation(
   let options = availableOptions(resolvedRoot.arguments, command.arguments);
   const commandPath: string[] = [];
   const commandTokenIndexes = new Set<number>();
+  const deprecationWarnings: CliWarning[] = [];
   let afterSeparator = false;
   let hasDirectOperand = false;
 
@@ -261,6 +270,14 @@ async function selectInvocation(
       options = availableOptions(resolvedRoot.arguments, command.arguments);
       commandPath.push(subcommand.name);
       commandTokenIndexes.add(index);
+      if (subcommand.deprecated !== undefined) {
+        deprecationWarnings.push(
+          deprecationWarning(
+            `altertable ${commandPath.join(' ')}`,
+            subcommand.deprecated
+          )
+        );
+      }
       hasDirectOperand = false;
       continue;
     }
@@ -279,7 +296,31 @@ async function selectInvocation(
     ...(parent ? { parent } : {}),
     commandPath,
     commandTokenIndexes,
+    deprecationWarnings,
   };
+}
+
+function deprecationWarning(subject: string, guidance: string): CliWarning {
+  return {
+    code: 'deprecated',
+    message: `${subject} is deprecated. ${guidance}`,
+  };
+}
+
+function deprecatedOptionWarnings(
+  invocation: SelectedInvocation,
+  explicitOptions: ReadonlySet<string>
+): CliWarning[] {
+  const options = {
+    ...invocation.root.arguments,
+    ...invocation.command.arguments,
+  };
+  return [...explicitOptions].flatMap(name => {
+    const deprecated = options[name]?.deprecated;
+    return deprecated === undefined
+      ? []
+      : [deprecationWarning(`--${name}`, deprecated)];
+  });
 }
 
 export async function resolveCommandSelection(
@@ -446,6 +487,12 @@ export async function executeCommand(
 ): Promise<CommandExecutionResult> {
   const invocation = await selectInvocation(root, rawArgs, 'strict');
   const parsed = parseInvocationArguments(invocation, rawArgs);
+  for (const warning of [
+    ...invocation.deprecationWarnings,
+    ...deprecatedOptionWarnings(invocation, parsed.explicitOptions),
+  ]) {
+    writeCliWarning(warning);
+  }
   let runResult: void | CommandRunResult = undefined;
   if (root.run) {
     runResult = await root.run(createRunContext(root, parsed));

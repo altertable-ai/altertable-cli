@@ -162,6 +162,33 @@ describe('command descriptor', () => {
     );
   });
 
+  test('hides deprecated commands and flags from every surface', async () => {
+    const command = defineCommand({
+      metadata: { name: 'altertable' },
+      args: {
+        legacy: { type: 'string', deprecated: 'Drop it.' },
+        current: { type: 'string', description: 'Current flag' },
+      },
+      subcommands: {
+        old: defineCommand({
+          metadata: { name: 'old', deprecated: 'Use new.' },
+        }),
+        new: defineCommand({ metadata: { name: 'new' } }),
+      },
+    });
+
+    const descriptor = await resolveCommandDescriptor(command);
+
+    expect(descriptor.arguments.map(argument => argument.name)).toEqual([
+      'current',
+    ]);
+    expect(
+      visibleCommandDescriptors(descriptor.subcommands).map(
+        subcommand => subcommand.metadata.name
+      )
+    ).toEqual(['new']);
+  });
+
   test('supports resolvable metadata for asynchronous consumers', async () => {
     const command = defineCommand({
       metadata: async () => ({

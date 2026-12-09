@@ -19,6 +19,10 @@ export type OutputSink = {
   /** Write opaque bytes to stdout with no trailing newline or text decoding. */
   writeBytes(body: Uint8Array): void | Promise<void>;
   writeHuman(text: string): void;
+  /**
+   * Human status lines on stderr. Dropped in JSON mode, where stderr carries
+   * only JSON warnings and errors.
+   */
   writeMetadata(lines: string[]): void;
 };
 
@@ -35,7 +39,7 @@ export function isCliRuntimeReady(): boolean {
 }
 
 function createDefaultOutputSink(context: CliContext): OutputSink {
-  return {
+  const sink: OutputSink = {
     json: isJsonOutput(context),
     debug: context.debug,
     writeStderr(line: string): void {
@@ -55,11 +59,13 @@ function createDefaultOutputSink(context: CliContext): OutputSink {
       console.log(text);
     },
     writeMetadata(lines: string[]): void {
+      if (sink.json) return;
       for (const line of lines) {
         console.error(line);
       }
     },
   };
+  return sink;
 }
 
 export function createCliRuntime(context: CliContext): CliRuntime {

@@ -225,7 +225,7 @@ altertable --ignore-ssl-errors query "SELECT 1"
 ALTERTABLE_IGNORE_SSL_ERRORS=1 altertable login
 ```
 
-`--ignore-ssl-errors` is a global flag: it disables certificate verification for **every** HTTPS request the invocation makes (OAuth token exchange, control plane, data plane, update check), and prints a `[WARN]` line on the first request. Keep it to local development — never in CI or a shared profile.
+`--ignore-ssl-errors` is a global flag: it disables certificate verification for **every** HTTPS request the invocation makes (OAuth token exchange, control plane, data plane, update check), and prints an `insecure_tls` warning on the first request. Keep it to local development — never in CI or a shared profile.
 
 The stored profile records only the URLs, not the flag, so subsequent commands against the self-signed backend need it again (or `ALTERTABLE_IGNORE_SSL_ERRORS=1` exported in the dev shell).
 
