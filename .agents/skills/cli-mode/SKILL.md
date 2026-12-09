@@ -45,6 +45,7 @@ Your final report and PR description name each principle that changed a decision
 
 Choose from the paths, imports, and APIs the diff actually touches. Prefer reading nearby types, implementations, and tests over loading a skill for facts they already show.
 
-| Signal                                                                           | Skill                                  |
-| -------------------------------------------------------------------------------- | -------------------------------------- |
-| Help text, examples, human or `--json` output, stderr, error wording, exit codes | [`cli-output`](../cli-output/SKILL.md) |
+| Signal                                                                           | Skill                                          |
+| -------------------------------------------------------------------------------- | ---------------------------------------------- |
+| Help text, examples, human or `--json` output, stderr, error wording, exit codes | [`cli-output`](../cli-output/SKILL.md)         |
+| A PR that changes what the CLI prints                                            | [`terminal-media`](../terminal-media/SKILL.md) |
