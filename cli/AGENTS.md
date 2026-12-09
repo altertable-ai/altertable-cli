@@ -205,6 +205,15 @@ Bump the OpenAPI spec and extend `src/commands/api/lib/http-conformance.test.ts`
 2. Update `cli/src/lib/errors.test.ts` and `tests/scripting.test.ts`
 3. Update README scripting table — do not renumber existing codes
 
+### Recipe D — Deprecate a flag or command
+
+Removing a flag or command breaks scripts, because the parser rejects unknown input. Deprecate it first:
+
+1. Set `deprecated: '<what to do instead>.'` on the flag in `args`, or on the command's `metadata`. Only optional flags without a default can be deprecated.
+2. Leave the warning to the parser: it prints `Warning: --<flag> is deprecated. <guidance>` on stderr, then runs the command as usual. Help, completion, and generated docs omit deprecated items.
+3. Run `bun run generate:commands` and note the deprecation in `CHANGELOG.md`.
+4. Remove the item in the next major version (`grep -rn 'deprecated:' src`).
+
 ## Testing guide
 
 | Change type          | Run                                              |

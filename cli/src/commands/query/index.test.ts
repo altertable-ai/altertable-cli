@@ -360,7 +360,7 @@ describe('query command', () => {
 
     expect(JSON.parse(result.stdout.join(''))).toEqual({ cancelled: true });
     expect(result.stderr).toEqual([
-      'Warning: --session-id is deprecated and ignored; queries are cancelled by id alone.',
+      'Warning: --session-id is deprecated. It is ignored: queries are cancelled by id alone.',
     ]);
     expect(workspace.readHttpLog()).toContain(
       `METHOD=DELETE\nURL=https://example.com/query/${queryId}\n`
