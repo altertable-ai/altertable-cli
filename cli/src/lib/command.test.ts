@@ -330,9 +330,9 @@ describe('command composition', () => {
     );
 
     expect(stderr).toEqual([
-      'Warning: altertable group leaf is deprecated. Use altertable other.',
-      'Warning: --legacy is deprecated. Drop it.',
-      'Warning: --old is deprecated. It has no effect.',
+      '[WARN] altertable group leaf is deprecated. Use altertable other.',
+      '[WARN] --legacy is deprecated. Drop it.',
+      '[WARN] --old is deprecated. It has no effect.',
     ]);
     expect(received).toEqual([{ legacy: 'x', current: true, old: true }]);
 
@@ -341,7 +341,25 @@ describe('command composition', () => {
       executeCommand(root, ['group', 'leaf', '--current'])
     );
     expect(stderr).toEqual([
-      'Warning: altertable group leaf is deprecated. Use altertable other.',
+      '[WARN] altertable group leaf is deprecated. Use altertable other.',
+    ]);
+
+    stderr.length = 0;
+    runtime.output.json = true;
+    await runWithCliRuntime(runtime, () =>
+      executeCommand(root, ['group', 'leaf', '--legacy', 'x'])
+    );
+    expect(stderr.map(line => JSON.parse(line))).toEqual([
+      {
+        warning: true,
+        code: 'deprecated',
+        message: 'altertable group leaf is deprecated. Use altertable other.',
+      },
+      {
+        warning: true,
+        code: 'deprecated',
+        message: '--legacy is deprecated. Drop it.',
+      },
     ]);
   });
 

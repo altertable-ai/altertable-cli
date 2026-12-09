@@ -31,11 +31,12 @@ import {
 } from '@/lib/runtime.ts';
 import { secretDelete, secretSet } from '@/lib/secrets.ts';
 import { assertAllowedApiBase } from '@/lib/url-policy.ts';
+import { writeCliWarning } from '@/lib/warnings.ts';
 import { span } from '@/ui/document.ts';
 import { renderDisplayText } from '@/ui/terminal/styles.ts';
 
 const ARGV_SECRET_WARNING =
-  'Warning: passing secrets on the command line is visible in process listings. Prefer --password-stdin / --api-key-stdin.';
+  'Secrets passed on the command line are visible in process listings. Prefer --password-stdin or --api-key-stdin.';
 
 export type ConfigureOptions = {
   user?: string;
@@ -145,8 +146,9 @@ export async function configureRunSet(
       const apiKeyFromArgv =
         Boolean(options.apiKey) && !options.apiKeyStdin && !options.interactive;
       if (passwordFromArgv || apiKeyFromArgv) {
-        sink.writeHuman(
-          renderDisplayText([span(ARGV_SECRET_WARNING, 'subtle')])
+        writeCliWarning(
+          { code: 'secret_in_argv', message: ARGV_SECRET_WARNING },
+          sink
         );
       }
 

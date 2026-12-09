@@ -17,7 +17,8 @@ export const queryCancelCommand = defineCommand({
     },
     'session-id': {
       type: 'string',
-      deprecated: 'It is ignored: queries are cancelled by id alone.',
+      deprecated:
+        'It has no effect: queries are cancelled by id alone. Remove it.',
     },
   },
   async run({ args, execution, sink }) {

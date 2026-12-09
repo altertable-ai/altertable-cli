@@ -83,20 +83,25 @@ describe('configureRunSet', () => {
     );
   });
 
-  test('warns when a password is passed on argv', async () => {
-    const printed: string[] = [];
+  test('warns on stderr when a password is passed on argv', async () => {
+    const stdout: string[] = [];
+    const stderr: string[] = [];
     const runtime = createCliRuntime({
       debug: false,
       json: false,
       agent: false,
     });
-    runtime.output.writeHuman = line => printed.push(line);
+    runtime.output.writeHuman = line => stdout.push(line);
+    runtime.output.writeStderr = line => stderr.push(line);
 
     await runWithCliRuntime(runtime, () =>
       configureRunSet({ user: 'alice', password: 'test-password-value' })
     );
 
-    expect(printed.some(line => line.includes('--password-stdin'))).toBe(true);
+    expect(stderr).toEqual([
+      '[WARN] Secrets passed on the command line are visible in process listings. Prefer --password-stdin or --api-key-stdin.',
+    ]);
+    expect(stdout.join('\n')).not.toContain('process listings');
   });
 });
 

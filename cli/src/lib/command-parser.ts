@@ -14,6 +14,7 @@ import {
   type ExecutionContext,
 } from '@/lib/execution-context.ts';
 import { getCliRuntime } from '@/lib/runtime.ts';
+import { type CliWarning, writeCliWarning } from '@/lib/warnings.ts';
 
 type ParsedArgumentValue = string | boolean | string[] | undefined;
 type ParsedArguments = Record<string, ParsedArgumentValue>;
@@ -41,7 +42,7 @@ type SelectedInvocation = {
   parent?: Command;
   commandPath: string[];
   commandTokenIndexes: ReadonlySet<number>;
-  deprecationWarnings: string[];
+  deprecationWarnings: CliWarning[];
 };
 
 type SelectionValidation = 'strict' | 'lenient';
@@ -215,7 +216,7 @@ async function selectInvocation(
   let options = availableOptions(resolvedRoot.arguments, command.arguments);
   const commandPath: string[] = [];
   const commandTokenIndexes = new Set<number>();
-  const deprecationWarnings: string[] = [];
+  const deprecationWarnings: CliWarning[] = [];
   let afterSeparator = false;
   let hasDirectOperand = false;
 
@@ -303,14 +304,17 @@ async function selectInvocation(
   };
 }
 
-function deprecationWarning(subject: string, guidance: string): string {
-  return `Warning: ${subject} is deprecated. ${guidance}`;
+function deprecationWarning(subject: string, guidance: string): CliWarning {
+  return {
+    code: 'deprecated',
+    message: `${subject} is deprecated. ${guidance}`,
+  };
 }
 
 function deprecatedOptionWarnings(
   invocation: SelectedInvocation,
   explicitOptions: ReadonlySet<string>
-): string[] {
+): CliWarning[] {
   const options = {
     ...invocation.root.arguments,
     ...invocation.command.arguments,
@@ -487,12 +491,11 @@ export async function executeCommand(
 ): Promise<CommandExecutionResult> {
   const invocation = await selectInvocation(root, rawArgs, 'strict');
   const parsed = parseInvocationArguments(invocation, rawArgs);
-  const { output } = getCliRuntime();
   for (const warning of [
     ...invocation.deprecationWarnings,
     ...deprecatedOptionWarnings(invocation, parsed.explicitOptions),
   ]) {
-    output.writeStderr(warning);
+    writeCliWarning(warning);
   }
   let runResult: void | CommandRunResult = undefined;
   if (root.run) {

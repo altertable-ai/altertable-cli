@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Generate, preview, and upgrade data apps with data-app 0.83.0. New projects use the published starter with view-bound widgets and a shared `app.ts` declaration; directory and file previews verify its scope statically. Page refreshes reload the whole page, and links can focus a single widget. `app lint --lakehouse` supports apps on both the new query-ID clients and earlier SQL clients. Upgrades preserve existing source and identity; source changes for breaking SDK releases remain author-owned.
 - Raise the default `--connect-timeout` from 5 to 30 seconds, so queries that take a few seconds to start responding no longer time out.
 - Timeout errors now name the CLI flag that fired, explain that the limit is client-side (the request may still be running on the server, and slow networks can cause it), and say how to raise it.
+- Print warnings on stderr as `[WARN] …` lines, or with `--json` and `--agent` as one-line JSON objects with `warning`, `code`, and `message`, so stderr holds one JSON object per line. The warning about secrets passed on the command line now goes to stderr instead of stdout.
 
 ### Fixed
 
@@ -28,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Report the response line for lakehouse query errors and restore the terminal promptly when `query top --watch` is interrupted.
 - Reject malformed data-app slugs and return an authorization error for malformed preview tokens.
 - Use standard retry backoff when a server sends a malformed `Retry-After` delay.
-- Cancel queries with `altertable query cancel <QUERY-ID>` alone, as the API now does. `--session-id` is no longer required; it is deprecated and ignored, with a warning.
+- Cancel queries with `altertable query cancel <QUERY-ID>` alone, as the API now does. `--session-id` is no longer required; it is deprecated, hidden from help, and ignored with a `deprecated` warning.
 - Keep generated data app identities formatted when organization names contain apostrophes or quotation marks, so the first `app lint` passes.
 - Document the Windows PowerShell installation path, including Bun's native installer and the `bun.exe` requirement for npm launchers.
 - Store Windows credentials in the current user's Credential Manager by default, migrate existing file credentials after successful native storage, and fail closed on vault errors with the cause and how to opt out. `ALTERTABLE_SECRET_BACKEND=file` keeps the file backend, for example in CI.
