@@ -155,55 +155,9 @@ real subcommands. The parser resolves one invocation from command metadata, then
 only the selected handler. Declare intentional direct/subcommand ambiguity through command
 metadata; do not inspect or rewrite raw argv in parent handlers.
 
-## Cookbook
+## Playbooks
 
-### Recipe A — New top-level product command
-
-1. Create `src/commands/myfeature/index.ts` exporting `myfeatureCommand` via `defineCommand`.
-2. Put each subcommand in `src/commands/myfeature/<name>.ts`.
-3. Put private helpers and request builders in `src/commands/myfeature/lib/`.
-4. Register the top-level command in `src/commands/index.ts`.
-5. Add `<name>.test.ts` beside the command or library under test; add a root `tests/` case only for black-box behavior.
-6. Flags on command `args` are picked up by completion automatically; run completion tests after structural changes.
-
-Minimal pattern (management HTTP command):
-
-```typescript
-import { defineCommand } from '@/lib/command.ts';
-import { sendHttp } from '@/lib/http-request.ts';
-
-export const myfeatureCommand = defineCommand({
-  metadata: { name: 'myfeature', description: '…' },
-  async run({ execution, sink }) {
-    const request = {
-      plane: 'management',
-      method: 'GET',
-      endpoint: '/path',
-    } as const;
-    const response = await sendHttp(request, execution);
-    sink.writeJson(JSON.parse(response));
-  },
-});
-```
-
-### Recipe B — New management REST operation
-
-New API operations ship in `cli/openapi/openapi.yaml` (copied from the server). Run `bun run generate` to refresh types and `OPENAPI_OPERATIONS`. Integrators call them via HTTP — no new dedicated subcommands:
-
-```bash
-altertable api route                    # discover method + path
-altertable api /whoami                   # default GET
-altertable api /path -X GET -f q=value   # forced GET puts fields in the query string
-altertable api /new_resource -f …        # invoke (POST inferred)
-```
-
-Bump the OpenAPI spec and extend `src/commands/api/lib/http-conformance.test.ts` placeholder mapping if new path parameters appear.
-
-### Recipe C — Change exit codes or JSON errors
-
-1. Edit `src/lib/errors.ts` only
-2. Update `cli/src/lib/errors.test.ts` and `tests/scripting.test.ts`
-3. Update README scripting table — do not renumber existing codes
+Step-by-step recipes for new commands, management operations, error contract changes, and refactors live in [`cli-mode`](../.agents/skills/cli-mode/SKILL.md).
 
 ## Testing guide
 
