@@ -115,7 +115,7 @@ describe('configureRunClear', () => {
     await configureRunSet({ profile: 'prod', apiKey: 'atm_prod', env: 'prod' });
     secretSet('lakehouse/password', 'lake-secret', 'staging');
 
-    configureRunClear();
+    await configureRunClear();
 
     expect(existsSync(join(testHome, 'config'))).toBe(false);
     expect(existsSync(join(testHome, 'credentials'))).toBe(false);
@@ -128,6 +128,6 @@ describe('configureRunClear', () => {
   test('reports failures while removing configuration', () => {
     mkdirSync(join(testHome, 'config'));
 
-    expect(() => configureRunClear()).toThrow(ConfigurationError);
+    expect(configureRunClear()).rejects.toThrow(ConfigurationError);
   });
 });

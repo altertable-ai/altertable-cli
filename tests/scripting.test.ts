@@ -163,6 +163,44 @@ describe("scriptable exit codes and JSON errors", () => {
     }
   });
 
+  test("--json profile configure and logout print results on stdout", async () => {
+    const isolated = await createTestWorkspace({
+      ALTERTABLE_API_KEY: undefined,
+      ALTERTABLE_ENV: undefined,
+    });
+    try {
+      const configured = await isolated.runCommand(
+        "altertable profile configure staging --api-key-stdin --env staging --json",
+        { stdin: "atm_staging" },
+      );
+      expect(configured.exitCode).toBe(0);
+      for (const line of configured.stderr.trimEnd().split("\n").filter(Boolean)) {
+        expect(JSON.parse(line)).toMatchObject({ warning: true });
+      }
+      expect(JSON.parse(configured.stdout)).toEqual({
+        configured: true,
+        profile: "staging",
+        saved: ["management_api_key"],
+        environment: "staging",
+      });
+
+      const human = await isolated.runCommand(
+        "altertable profile configure staging --api-key-stdin --env staging --no-agent",
+        { stdin: "atm_staging" },
+      );
+      expect(human.stdout.trim()).toBe("Saved management API key for environment staging.");
+
+      const loggedOut = await isolated.runCommand("altertable logout --json");
+      expect(loggedOut.exitCode).toBe(0);
+      expect(JSON.parse(loggedOut.stdout)).toEqual({
+        cleared: true,
+        removed_profiles: expect.arrayContaining(["staging"]),
+      });
+    } finally {
+      await isolated.cleanup();
+    }
+  });
+
   test("usage errors exit 1", async () => {
     const result = await workspace.runCommand("altertable --json query");
 

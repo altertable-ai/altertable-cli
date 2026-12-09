@@ -1,6 +1,7 @@
 import { unlinkSync, rmSync, existsSync, readFileSync } from 'node:fs';
 
 import { getCliContext } from '@/context.ts';
+import { writeCommandOutput } from '@/lib/command-output.ts';
 import {
   configFile,
   configGet,
@@ -247,39 +248,54 @@ export async function configureRunSet(
         clearProfileEndpoint('management_api_base', profileName);
       }
 
-      if (hasApiKey) {
-        sink.writeHuman(
-          renderDisplayText([
-            span(`Saved management API key for environment ${env}.`, 'subtle'),
-          ])
-        );
-      } else if (hasLakehouseBasicToken) {
-        sink.writeHuman(
-          renderDisplayText([span('Saved lakehouse Basic token.', 'subtle')])
-        );
-      } else if (hasLakehouseCredentials) {
-        sink.writeHuman(
-          renderDisplayText([
-            span(`Saved lakehouse credentials for user ${user}.`, 'subtle'),
-          ])
-        );
-      } else if (dataPlaneUrl) {
-        sink.writeHuman(
-          renderDisplayText([
-            span(`Saved data plane URL ${dataPlaneUrl}.`, 'subtle'),
-          ])
-        );
-      }
       markCurrentProfileUpdated(profileName);
+
+      const saved: ConfiguredSetting[] = [
+        ...(hasApiKey ? (['management_api_key'] as const) : []),
+        ...(hasLakehouseBasicToken ? (['lakehouse_basic_token'] as const) : []),
+        ...(hasLakehouseCredentials
+          ? (['lakehouse_credentials'] as const)
+          : []),
+        ...(dataPlaneUrl ? (['data_plane_url'] as const) : []),
+        ...(controlPlaneUrl ? (['control_plane_url'] as const) : []),
+      ];
+      const summary = hasApiKey
+        ? `Saved management API key for environment ${env}.`
+        : hasLakehouseBasicToken
+          ? 'Saved lakehouse Basic token.'
+          : hasLakehouseCredentials
+            ? `Saved lakehouse credentials for user ${user}.`
+            : `Saved data plane URL ${dataPlaneUrl}.`;
+      await writeCommandOutput(
+        {
+          kind: 'normalized',
+          data: {
+            configured: true,
+            profile: profileName,
+            saved,
+            ...(hasApiKey ? { environment: env } : {}),
+            ...(hasLakehouseCredentials ? { user } : {}),
+          },
+          humanText: renderDisplayText([span(summary, 'subtle')]),
+        },
+        sink
+      );
     }
   );
 }
+
+type ConfiguredSetting =
+  | 'management_api_key'
+  | 'lakehouse_basic_token'
+  | 'lakehouse_credentials'
+  | 'data_plane_url'
+  | 'control_plane_url';
 
 export type ConfigureClearOptions = {
   exceptCurrent?: boolean;
 };
 
-function configureClearExceptCurrent(sink: OutputSink): void {
+async function configureClearExceptCurrent(sink: OutputSink): Promise<void> {
   const keptProfile = resolveWorkingProfile(getCliContext().profile);
   ensureProfileExists(keptProfile);
   if (getActiveProfileName() !== keptProfile) {
@@ -296,15 +312,26 @@ function configureClearExceptCurrent(sink: OutputSink): void {
     removed.length === 0
       ? `No other profiles to clear; kept "${keptProfile}".`
       : `Cleared ${pluralizeLabel(removed.length, 'profile')}; kept "${keptProfile}".`;
-  sink.writeHuman(renderDisplayText([span(summary, 'subtle')]));
+  await writeCommandOutput(
+    {
+      kind: 'normalized',
+      data: {
+        cleared: true,
+        kept_profile: keptProfile,
+        removed_profiles: removed,
+      },
+      humanText: renderDisplayText([span(summary, 'subtle')]),
+    },
+    sink
+  );
 }
 
-export function configureRunClear(
+export async function configureRunClear(
   sink: OutputSink = getOutputSink(),
   options: ConfigureClearOptions = {}
-): void {
+): Promise<void> {
   if (options.exceptCurrent) {
-    configureClearExceptCurrent(sink);
+    await configureClearExceptCurrent(sink);
     return;
   }
 
@@ -343,7 +370,17 @@ export function configureRunClear(
     );
   }
   getCliRuntime().session = undefined;
-  sink.writeHuman(
-    renderDisplayText([span('Cleared all altertable configuration.', 'subtle')])
+  await writeCommandOutput(
+    {
+      kind: 'normalized',
+      data: {
+        cleared: true,
+        removed_profiles: profiles.map(profile => profile.name),
+      },
+      humanText: renderDisplayText([
+        span('Cleared all altertable configuration.', 'subtle'),
+      ]),
+    },
+    sink
   );
 }
