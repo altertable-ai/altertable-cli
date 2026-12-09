@@ -227,13 +227,7 @@ describe('query command', () => {
     ]);
 
     const show = await runCommandWithTestRuntime(['query', 'show', queryId]);
-    await runCommandWithTestRuntime([
-      'query',
-      'cancel',
-      queryId,
-      '--session-id',
-      'session-1',
-    ]);
+    await runCommandWithTestRuntime(['query', 'cancel', queryId]);
 
     expect(JSON.parse(show.stdout.join(''))).toEqual(showBody);
     const log = workspace.readHttpLog();
@@ -241,7 +235,7 @@ describe('query command', () => {
       `METHOD=GET\nURL=https://example.com/query/${queryId}`
     );
     expect(log).toContain(
-      `METHOD=DELETE\nURL=https://example.com/query/${queryId}?session_id=session-1`
+      `METHOD=DELETE\nURL=https://example.com/query/${queryId}`
     );
   });
 
@@ -346,6 +340,33 @@ describe('query command', () => {
       compute_size: 'AUTO',
     });
   });
+  test('ignores the deprecated cancel session id with a warning', async () => {
+    const queryId = 'query-1';
+    workspace.writeMocks([
+      {
+        urlPattern: `/query/${queryId}`,
+        method: 'DELETE',
+        body: '{"cancelled":true}',
+      },
+    ]);
+
+    const result = await runCommandWithTestRuntime([
+      'query',
+      'cancel',
+      queryId,
+      '--session-id',
+      'session-1',
+    ]);
+
+    expect(JSON.parse(result.stdout.join(''))).toEqual({ cancelled: true });
+    expect(result.stderr).toEqual([
+      'Warning: --session-id is deprecated and ignored; queries are cancelled by id alone.',
+    ]);
+    expect(workspace.readHttpLog()).toContain(
+      `METHOD=DELETE\nURL=https://example.com/query/${queryId}\n`
+    );
+  });
+
   test('URL-encodes query identifiers', async () => {
     const queryId = 'query/id+special';
     const encodedQueryId = encodeURIComponent(queryId);
@@ -357,16 +378,10 @@ describe('query command', () => {
       },
     ]);
 
-    await runCommandWithTestRuntime([
-      'query',
-      'cancel',
-      queryId,
-      '--session-id',
-      'session-1',
-    ]);
+    await runCommandWithTestRuntime(['query', 'cancel', queryId]);
 
     expect(workspace.readHttpLog()).toContain(
-      `URL=https://example.com/query/${encodedQueryId}?session_id=session-1`
+      `URL=https://example.com/query/${encodedQueryId}`
     );
   });
 });

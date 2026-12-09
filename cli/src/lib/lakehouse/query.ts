@@ -24,11 +24,6 @@ export type LakehouseQueryInput = {
   httpOptions?: { readTimeoutMs?: number };
 };
 
-export type LakehouseCancelInput = {
-  queryId: string;
-  sessionId: string;
-};
-
 function buildQueryPayload(input: LakehouseQueryInput): Record<string, string> {
   const payload: Record<string, string> = { statement: input.statement };
   if (input.queryId) payload.query_id = input.queryId;
@@ -93,14 +88,11 @@ export function buildLakehouseQueryShowRequest(queryId: string): HttpRequest {
   };
 }
 
-export function buildLakehouseQueryCancelRequest(
-  input: LakehouseCancelInput
-): HttpRequest {
-  const params = new URLSearchParams({ session_id: input.sessionId });
+export function buildLakehouseQueryCancelRequest(queryId: string): HttpRequest {
   return {
     plane: 'lakehouse',
     method: 'DELETE',
-    endpoint: `/query/${encodeURIComponent(input.queryId)}?${params.toString()}`,
+    endpoint: `/query/${encodeURIComponent(queryId)}`,
   };
 }
 

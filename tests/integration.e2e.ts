@@ -44,12 +44,12 @@ describe("lakehouse integration flows", () => {
 
     result = await workspace.runCommand('altertable --json query "SELECT * FROM cli_test ORDER BY id"');
     expect(result.exitCode).toBe(0);
-    expect(JSON.parse(result.stdout).columns[0]).toBe("id");
+    expect(JSON.parse(result.stdout).columns[0]).toEqual({ name: "id", type: "BIGINT" });
     expect(JSON.parse(result.stdout).rows[0][1]).toBe("Alice");
 
     result = await workspace.runCommand('altertable --agent query "SELECT * FROM cli_test ORDER BY id"');
     expect(result.exitCode).toBe(0);
-    expect(JSON.parse(result.stdout).columns[0]).toBe("id");
+    expect(JSON.parse(result.stdout).columns[0]).toEqual({ name: "id", type: "BIGINT" });
 
     result = await workspace.runCommand('altertable --agent query "SELECT 1" --layout table');
     expect(result.exitCode).not.toBe(0);
@@ -70,19 +70,12 @@ describe("lakehouse integration flows", () => {
     expect(JSON.parse(result.stdout)).toMatchObject({ uuid: queryId, query: "SELECT 42 AS answer" });
 
     const cancelQueryId = "c3d4e5f6-a7b8-9012-cdef-123456789012";
-    const cancelSessionId = "d4e5f6a7-b8c9-0123-defa-234567890123";
-    result = await workspace.runCommand(
-      `altertable query "SELECT 1" --query-id ${cancelQueryId} --session-id ${cancelSessionId}`,
-    );
+    result = await workspace.runCommand(`altertable query "SELECT 1" --query-id ${cancelQueryId}`);
     expect(result.exitCode).toBe(0);
 
-    result = await workspace.runCommand(`altertable query cancel ${cancelQueryId} --session-id ${cancelSessionId}`);
+    result = await workspace.runCommand(`altertable query cancel ${cancelQueryId}`);
     expect(result.exitCode).toBe(0);
     expect(JSON.parse(result.stdout).cancelled).toBe(true);
-
-    result = await workspace.runCommand(`altertable query cancel ${cancelQueryId} --session-id wrong-session`);
-    expect(result.exitCode).toBe(0);
-    expect(JSON.parse(result.stdout).cancelled).toBe(false);
 
     await workspace.setupHttpLog();
     result = await workspace.runCommand(

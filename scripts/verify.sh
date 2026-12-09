@@ -44,7 +44,7 @@ check_mock_server() {
     echo "✗ integration requires mock server at http://0.0.0.0:15000" >&2
     echo "  Start with: docker run -d --rm --name at-mock -p 15000:15000 \\" >&2
     echo "    -e ALTERTABLE_MOCK_USERS=testuser:testpass \\" >&2
-    echo "    ghcr.io/altertable-ai/altertable-mock@sha256:2e85cecd30b582a28196fc7574b2c7ae323378ccf40abfe658e2692270799977" >&2
+    echo "    ghcr.io/altertable-ai/altertable-mock@sha256:21d7da7596ea93ec792f68cc05ffa4b37af9414a3221fbc29696c1721c6f9643" >&2
     exit 1
   fi
 }

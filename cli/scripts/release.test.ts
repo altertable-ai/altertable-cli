@@ -954,7 +954,7 @@ describe('release infrastructure wiring', () => {
     );
 
     expect(workflow).toContain(
-      'ghcr.io/altertable-ai/altertable-mock@sha256:2e85cecd30b582a28196fc7574b2c7ae323378ccf40abfe658e2692270799977'
+      'ghcr.io/altertable-ai/altertable-mock@sha256:21d7da7596ea93ec792f68cc05ffa4b37af9414a3221fbc29696c1721c6f9643'
     );
     expect(workflow).toContain('/dev/tcp/127.0.0.1/15000');
     expect(workflow).not.toContain('altertable-mock:latest');
