@@ -1865,8 +1865,8 @@
                   "name": "session-id",
                   "aliases": [],
                   "type": "string",
-                  "description": "Session id that owns the query",
-                  "required": true,
+                  "description": "Deprecated and ignored: queries are cancelled by id alone",
+                  "required": false,
                   "repeatable": false,
                   "scope": "command",
                   "values": []

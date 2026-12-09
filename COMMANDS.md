@@ -1035,7 +1035,7 @@ altertable query cancel [options] <QUERY-ID>
 
 | Option | Description |
 | --- | --- |
-| `--session-id <SESSION-ID>` | Session id that owns the query Required. |
+| `--session-id <SESSION-ID>` | Deprecated and ignored: queries are cancelled by id alone |
 
 ### `altertable schema`
 

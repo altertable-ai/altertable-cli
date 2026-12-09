@@ -435,7 +435,7 @@ inside a component, for example `customer%2E360.main.users`.
 altertable query list
 altertable query top --watch
 altertable query show <query-uuid>
-altertable query cancel <query-uuid> --session-id <uuid>
+altertable query cancel <query-uuid>
 altertable append status <append-id>
 ```
 
