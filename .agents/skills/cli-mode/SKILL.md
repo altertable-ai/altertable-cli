@@ -40,3 +40,11 @@ Your final report and PR description name each principle that changed a decision
 - A new cross-cutting concern, such as output, HTTP, config, or errors, starts from the [platform catalog](platform.md). Extend the listed API instead of building a local variant.
 - Any code change ends with [`verify-cli`](../verify-cli/SKILL.md).
 - Code shared by two command families moves to `cli/src/lib/`; code used by one family stays in its `lib/`.
+
+## 4. Add domain skills
+
+Choose from the paths, imports, and APIs the diff actually touches. Prefer reading nearby types, implementations, and tests over loading a skill for facts they already show.
+
+| Signal                                                                           | Skill                                  |
+| -------------------------------------------------------------------------------- | -------------------------------------- |
+| Help text, examples, human or `--json` output, stderr, error wording, exit codes | [`cli-output`](../cli-output/SKILL.md) |
