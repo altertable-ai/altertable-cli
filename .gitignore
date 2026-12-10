@@ -10,3 +10,8 @@ docs/superpowers/
 !/data-app/starter/bun.lock
 /data-app/tests/test-results/
 /data-app/tests/playwright-report/
+
+# Claude Code: personal settings, notes, and worktrees
+.claude/settings.local.json
+.claude/worktrees/
+CLAUDE.local.md
