@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -43,6 +43,10 @@ async function main() {
       packageScripts: { ...rootPackage.scripts, ...cliPackage.scripts },
     }),
     pathExists: path => existsSync(join(ROOT, path)),
+    readSource: path => {
+      const file = join(ROOT, 'cli/src', path);
+      return existsSync(file) ? readFileSync(file, 'utf8') : undefined;
+    },
   });
 
   if (issues.length === 0) {

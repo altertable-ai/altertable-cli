@@ -21,15 +21,21 @@ description: Start here.
 `,
 };
 
-function catalog(enforcedBy: string): SkillFile {
+function catalog(enforcedBy: string, use = 'sink'): SkillFile {
   return {
     path: CATALOG,
     content: `| Concern | Use | Enforced by |
 | ------- | --- | ----------- |
-| Output  | sink | ${enforcedBy} |
+| Output  | ${use} | ${enforcedBy} |
 `,
   };
 }
+
+const sources: Record<string, string> = {
+  'lib/log.ts': 'export function logDebug(message: string): void {}\n',
+  'lib/warnings.ts':
+    'export type CliWarningCode = "deprecated";\nexport function writeCliWarning() {}\n',
+};
 
 const playbook: SkillFile = { path: PLAYBOOK, content: '# Bug fix\n' };
 
@@ -44,6 +50,7 @@ function lint(files: SkillFile[]) {
       packageScripts: { 'generate:check': 'bun run generate --check' },
     }),
     pathExists: path => paths.has(path),
+    readSource: path => sources[path],
   }).map(issue => `${issue.file}:${issue.line} ${issue.reason}`);
 }
 
@@ -57,6 +64,25 @@ describe('lintSkills', () => {
   test('reports catalog enforcers that are neither rules nor scripts', () => {
     expect(lint([router, catalog('`no-fetch`'), playbook])).toEqual([
       `${CATALOG}:3 "Enforced by" names unknown rule or script "no-fetch"`,
+    ]);
+  });
+
+  test('accepts APIs that their named file exports', () => {
+    const use = '`writeCliWarning` and `CliWarningCode` from `lib/warnings.ts`';
+    expect(lint([router, catalog('—', use), playbook])).toEqual([]);
+  });
+
+  test('reports APIs that their named file no longer exports', () => {
+    const use = '`logWarn` and `logDebug` from `lib/log.ts`';
+    expect(lint([router, catalog('—', use), playbook])).toEqual([
+      `${CATALOG}:3 "Use" names "logWarn", which "lib/log.ts" does not export`,
+    ]);
+  });
+
+  test('reports catalog APIs in files that do not exist', () => {
+    const use = '`writeHuman` from `lib/missing.ts`';
+    expect(lint([router, catalog('—', use), playbook])).toEqual([
+      `${CATALOG}:3 "Use" names missing file "lib/missing.ts"`,
     ]);
   });
 

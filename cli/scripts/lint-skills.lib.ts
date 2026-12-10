@@ -10,6 +10,8 @@ export type SkillLintContext = {
   catalogPath: string;
   enforcers: Set<string>;
   pathExists: (path: string) => boolean;
+  /** Reads a source file by its path under `cli/src/`, or undefined when it is missing. */
+  readSource: (path: string) => string | undefined;
 };
 
 const LINE_BUDGETS: Array<{ pattern: RegExp; maxLines: number }> = [
@@ -19,6 +21,8 @@ const LINE_BUDGETS: Array<{ pattern: RegExp; maxLines: number }> = [
 
 const MARKDOWN_LINK = /\[[^\]]*\]\(([^)\s]+)\)/g;
 const BACKTICKED = /`([^`]+)`/g;
+/** "`a` and `b` from `lib/x.ts`" in a catalog cell: names that file must export. */
+const NAMED_IMPORTS = /((?:`\w+`(?:, | and | or )?)+) from `([^`]+\.ts)`/g;
 
 export function lintSkills(context: SkillLintContext): SkillIssue[] {
   return [
@@ -117,20 +121,59 @@ function checkCatalog(context: SkillLintContext): SkillIssue[] {
     ];
   }
 
+  const useColumn = header ? splitRow(header).indexOf('Use') : -1;
   return lines.flatMap((line, index) => {
     if (!line.startsWith('|') || line === header || /^\|[\s|-]+$/.test(line)) {
       return [];
     }
-    const cell = splitRow(line)[enforcedColumn] ?? '';
-    return [...cell.matchAll(BACKTICKED)]
+    const cells = splitRow(line);
+    const issue = (reason: string) => ({
+      file: catalog.path,
+      line: index + 1,
+      reason,
+    });
+    const unknownEnforcers = [
+      ...(cells[enforcedColumn] ?? '').matchAll(BACKTICKED),
+    ]
       .map(match => match[1] ?? '')
       .filter(name => !context.enforcers.has(name))
-      .map(name => ({
-        file: catalog.path,
-        line: index + 1,
-        reason: `"Enforced by" names unknown rule or script "${name}"`,
-      }));
+      .map(name =>
+        issue(`"Enforced by" names unknown rule or script "${name}"`)
+      );
+    return [
+      ...unknownEnforcers,
+      ...checkNamedExports(cells[useColumn] ?? '', context.readSource).map(
+        issue
+      ),
+    ];
   });
+}
+
+function checkNamedExports(
+  cell: string,
+  readSource: (path: string) => string | undefined
+): string[] {
+  return [...cell.matchAll(NAMED_IMPORTS)].flatMap(match => {
+    const path = match[2] ?? '';
+    const source = readSource(path);
+    if (source === undefined) return [`"Use" names missing file "${path}"`];
+    return [...(match[1] ?? '').matchAll(BACKTICKED)]
+      .map(name => name[1] ?? '')
+      .filter(name => !exportsName(source, name))
+      .map(name => `"Use" names "${name}", which "${path}" does not export`);
+  });
+}
+
+function exportsName(source: string, name: string): boolean {
+  const declaration = new RegExp(
+    `^export\\s+(?:async\\s+)?(?:function\\*?|const|let|class|type)\\s+${name}\\b`,
+    'm'
+  );
+  const list = new RegExp(
+    `^export\\s*(?:type\\s*)?\\{[^}]*\\b${name}\\b[^}]*\\}`,
+    'm'
+  );
+  return declaration.test(source) || list.test(source);
 }
 
 function checkRouterCoverage(context: SkillLintContext): SkillIssue[] {
