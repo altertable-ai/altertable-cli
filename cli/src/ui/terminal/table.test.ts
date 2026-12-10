@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 
 import { formatApiRoutes } from '@/commands/api/lib/render.ts';
+import { brightfold } from '@/test-utils/world.ts';
 import { span } from '@/ui/document.ts';
 import {
   setTerminalColorMode,
@@ -33,13 +34,13 @@ afterEach(() => {
 describe('renderFixedTable', () => {
   test('computes column widths from header and cell values', () => {
     const output = renderFixedTable(
-      [{ name: 'Alice', role: 'admin' }],
+      [{ name: brightfold.accounts[0].name, role: 'admin' }],
       [
         { header: 'NAME', cell: row => row.name },
         { header: 'ROLE', cell: row => row.role },
       ]
     );
-    expect(output).toBe('NAME   ROLE \nAlice  admin');
+    expect(output).toBe('NAME           ROLE \nHarbor Studio  admin');
   });
 
   test('pads columns to minWidth', () => {

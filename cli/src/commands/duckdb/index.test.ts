@@ -49,7 +49,7 @@ function useLakehouseOnlyProfile(): void {
   delete process.env.ALTERTABLE_API_BASE;
   delete process.env.ALTERTABLE_LAKEHOUSE_USERNAME;
   delete process.env.ALTERTABLE_LAKEHOUSE_PASSWORD;
-  configSet('user', 'alice', 'default');
+  configSet('user', 'brightfold_prod', 'default');
   secretSet('lakehouse/password', 's3cret', 'default');
 }
 
@@ -59,8 +59,12 @@ function writeAttachAllMocks(): void {
       urlPattern: '/whoami',
       method: 'GET',
       body: JSON.stringify({
-        principal: { type: 'User', name: 'Jane', email: 'j@x.io' },
-        organization: { name: 'Acme', slug: 'acme' },
+        principal: {
+          type: 'User',
+          name: 'Maya Okafor',
+          email: 'maya.okafor@brightfold.io',
+        },
+        organization: { name: 'Brightfold', slug: 'brightfold' },
       }),
     },
     { urlPattern: '/query', method: 'POST', body: '{"ok":true}' },
@@ -97,7 +101,7 @@ describe('duckdb attach-all', () => {
     useStoredProfile();
     secretSet(
       'lakehouse/basic-token',
-      Buffer.from('alice:s3cret').toString('base64'),
+      Buffer.from('brightfold_prod:s3cret').toString('base64'),
       'default'
     );
     writeAttachAllMocks();
@@ -107,7 +111,7 @@ describe('duckdb attach-all', () => {
     const sql = readGeneratedSql();
     expect(sql).toContain('INSTALL altertable FROM community;');
     expect(sql).toContain('LOAD altertable;');
-    expect(sql).toContain('user=alice password=s3cret catalog=sales');
+    expect(sql).toContain('user=brightfold_prod password=s3cret catalog=sales');
     expect(sql).toContain('AS "sales" (TYPE ALTERTABLE);');
     expect(sql).toContain('AS "ops-""quoted" (TYPE ALTERTABLE);');
     expect(sql.match(/ATTACH/g)).toHaveLength(2);
@@ -115,14 +119,14 @@ describe('duckdb attach-all', () => {
 
   test('launches DuckDB for a username/password profile', async () => {
     useStoredProfile();
-    configSet('user', 'alice', 'default');
+    configSet('user', 'brightfold_prod', 'default');
     secretSet('lakehouse/password', 's3cret', 'default');
     writeAttachAllMocks();
 
     await runCommandWithTestRuntime(['duckdb']);
 
     expect(readGeneratedSql()).toContain(
-      'user=alice password=s3cret catalog=sales'
+      'user=brightfold_prod password=s3cret catalog=sales'
     );
   });
 
@@ -191,7 +195,7 @@ describe('duckdb attach-single-catalog', () => {
     await runCommandWithTestRuntime(['duckdb', 'sales']);
 
     const sql = readGeneratedSql();
-    expect(sql).toContain('user=alice password=s3cret catalog=sales');
+    expect(sql).toContain('user=brightfold_prod password=s3cret catalog=sales');
     expect(sql.match(/ATTACH/g)).toHaveLength(1);
   });
 

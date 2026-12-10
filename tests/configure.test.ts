@@ -81,7 +81,7 @@ describe("altertable profile configure", () => {
 
   test("reads stdin secrets", async () => {
     await workspace.resetConfig();
-    expect((await workspace.runCommand("altertable profile configure --user alice --password-stdin", { stdin: "s_fromstdin" })).exitCode).toBe(0);
+    expect((await workspace.runCommand("altertable profile configure --user brightfold_prod --password-stdin", { stdin: "s_fromstdin" })).exitCode).toBe(0);
     expect(await workspace.readFile(workspace.credentialsFile)).toContain(
       await storedProfileSecret(workspace, "lakehouse/password", "s_fromstdin"),
     );
@@ -123,14 +123,14 @@ describe("altertable profile configure", () => {
 
   test("stored and environment credentials drive lakehouse authentication without leaking secrets", async () => {
     await workspace.resetConfig();
-    expect((await workspace.runCommand("altertable profile configure --user alice --password secret")).exitCode).toBe(0);
+    expect((await workspace.runCommand("altertable profile configure --user brightfold_prod --password secret")).exitCode).toBe(0);
     await workspace.setupHttpLog();
     await workspace.setupMockHttp(queryMock);
     expect((await workspace.runCommand('altertable query "SELECT 1"')).exitCode).toBe(0);
     let log = await workspace.readHttpLog();
     expect(log).toContain("AUTH=Authorization: [REDACTED]");
     expect(log).not.toContain("secret");
-    expect(log).not.toContain(Buffer.from("alice:secret").toString("base64"));
+    expect(log).not.toContain(Buffer.from("brightfold_prod:secret").toString("base64"));
 
     await workspace.setupHttpLog();
     await workspace.setupMockHttp(queryMock);

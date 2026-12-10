@@ -45,7 +45,7 @@ export const loginCommand = defineCommand({
     description: 'Sign in with your browser (OAuth) and store the session.',
     examples: [
       'altertable login',
-      'altertable login --org acme --env staging',
+      'altertable login --org brightfold --env staging',
       'altertable login --replace-profile',
       'altertable login --service-account "CI Bot" --scope analytics:ro',
       'altertable login --service-account "CI Bot" --scope ro',

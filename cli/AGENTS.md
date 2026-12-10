@@ -1,6 +1,6 @@
 # Agent guide — `cli/`
 
-Repo-level router: [../AGENTS.md](../AGENTS.md). Run `bun run check` from repo root.
+Repo-level router: [../AGENTS.md](../AGENTS.md).
 
 Executor-oriented notes for working in the TypeScript CLI subtree.
 
@@ -10,35 +10,9 @@ Executor-oriented notes for working in the TypeScript CLI subtree.
 - Runtime: [Bun](https://bun.sh); version pinned in [../.bun-version](../.bun-version)
 - Full user docs: [README](../README.md)
 
-## Verification commands
+## Verification
 
-Preferred — from repo root:
-
-Install dependencies separately with `bun run setup` from the repository root before verification.
-
-```bash
-bun run check --quick    # skip browser and packaged-artifact tests
-bun run check            # full gate (mirrors CI minus native compile)
-bun run check --integration   # + tests/integration.e2e.ts (mock at :15000)
-```
-
-Manual equivalents from `cli/`:
-
-```bash
-bun run typecheck
-bun run lint
-bun run format:check
-bun test
-bun run test:coverage
-bun run knip
-```
-
-Top-level black-box tests from repo root:
-
-```bash
-bun test "$PWD"/tests/*.test.ts
-bun test "$PWD"/tests/integration.e2e.ts
-```
+Commands, focused tests, and the reviewer handoff live in [`verify-cli`](../.agents/skills/verify-cli/SKILL.md).
 
 ## Architecture
 
@@ -64,18 +38,9 @@ bun test "$PWD"/tests/integration.e2e.ts
 - Explicit variable names; match surrounding file style
 - Minimal scope — focused diffs only
 
-## Error contract
+## Output, errors, and tests
 
-- Stable exit codes in `src/lib/errors.ts` — do not renumber
-- `--json` errors go to stderr; success JSON to stdout
-- Write warnings with `writeCliWarning` (`src/lib/warnings.ts`) and a stable `code`, never with `writeHuman` or `console.error`; JSON mode needs one JSON object per stderr line
-- Use `CliError` / `ConfigurationError` for user-facing validation
-
-## Secrets and config in tests
-
-- Never commit credentials
-- Tests use `ALTERTABLE_SECRET_BACKEND=file` and temp dirs via `ALTERTABLE_CONFIG_HOME`
-- Prefer `--password-stdin` / `--api-key-stdin` in docs and examples
+Output, warning, and error rules live in [`cli-output`](../.agents/skills/cli-output/SKILL.md). Test hygiene, including secrets and config, lives in [`verify-cli`](../.agents/skills/verify-cli/SKILL.md).
 
 ## Specs
 
@@ -156,86 +121,14 @@ real subcommands. The parser resolves one invocation from command metadata, then
 only the selected handler. Declare intentional direct/subcommand ambiguity through command
 metadata; do not inspect or rewrite raw argv in parent handlers.
 
-## Cookbook
+## Playbooks
 
-### Recipe A — New top-level product command
-
-1. Create `src/commands/myfeature/index.ts` exporting `myfeatureCommand` via `defineCommand`.
-2. Put each subcommand in `src/commands/myfeature/<name>.ts`.
-3. Put private helpers and request builders in `src/commands/myfeature/lib/`.
-4. Register the top-level command in `src/commands/index.ts`.
-5. Add `<name>.test.ts` beside the command or library under test; add a root `tests/` case only for black-box behavior.
-6. Flags on command `args` are picked up by completion automatically; run completion tests after structural changes.
-
-Minimal pattern (management HTTP command):
-
-```typescript
-import { defineCommand } from '@/lib/command.ts';
-import { sendHttp } from '@/lib/http-request.ts';
-
-export const myfeatureCommand = defineCommand({
-  metadata: { name: 'myfeature', description: '…' },
-  async run({ execution, sink }) {
-    const request = {
-      plane: 'management',
-      method: 'GET',
-      endpoint: '/path',
-    } as const;
-    const response = await sendHttp(request, execution);
-    sink.writeJson(JSON.parse(response));
-  },
-});
-```
-
-### Recipe B — New management REST operation
-
-New API operations ship in `cli/openapi/openapi.yaml` (copied from the server). Run `bun run generate` to refresh types and `OPENAPI_OPERATIONS`. Integrators call them via HTTP — no new dedicated subcommands:
-
-```bash
-altertable api route                    # discover method + path
-altertable api /whoami                   # default GET
-altertable api /path -X GET -f q=value   # forced GET puts fields in the query string
-altertable api /new_resource -f …        # invoke (POST inferred)
-```
-
-Bump the OpenAPI spec and extend `src/commands/api/lib/http-conformance.test.ts` placeholder mapping if new path parameters appear.
-
-### Recipe C — Change exit codes or JSON errors
-
-1. Edit `src/lib/errors.ts` only
-2. Update `cli/src/lib/errors.test.ts` and `tests/scripting.test.ts`
-3. Update README scripting table — do not renumber existing codes
-
-### Recipe D — Deprecate a flag or command
-
-Removing a flag or command breaks scripts, because the parser rejects unknown input. Deprecate it first:
-
-1. Set `deprecated: '<what to do instead>.'` on the flag in `args`, or on the command's `metadata`. Only optional flags without a default can be deprecated.
-2. Leave the warning to the parser: it prints `[WARN] --<flag> is deprecated. <guidance>` on stderr (a `deprecated` JSON warning in JSON mode), then runs the command as usual. Help, completion, and generated docs omit deprecated items.
-3. Run `bun run generate:commands` and note the deprecation in `CHANGELOG.md`.
-4. Remove the item in the next major version (`grep -rn 'deprecated:' src`).
-
-## Testing guide
-
-| Change type          | Run                                              |
-| -------------------- | ------------------------------------------------ |
-| lib pure function    | `cd cli && bun test path/to.test.ts`             |
-| command validation   | colocated `src/commands/<family>/<name>.test.ts` |
-| HTTP behavior        | mock file via `ALTERTABLE_MOCK_HTTP_FILE`        |
-| end-to-end lakehouse | `bun run check --integration`                    |
-| completion structure | `cd cli && bun test src/commands/completion`     |
-
-Test env vars: `ALTERTABLE_CONFIG_HOME`, `ALTERTABLE_SECRET_BACKEND=file`, `ALTERTABLE_MOCK_HTTP_FILE`, `ALTERTABLE_HTTP_LOG`.
-
-Lakehouse endpoint coverage: [DEVELOPMENT.md spec conformance table](../DEVELOPMENT.md#cli-spec-conformance-lakehouse).
-
-Example mock HTTP test pattern: command tests use `src/test-utils/lakehouse.ts` with `ALTERTABLE_MOCK_HTTP_FILE`. Root black-box tests use `tests/helpers.ts`.
+Step-by-step recipes for new commands, management operations, error contract changes, deprecations, and refactors live in [`cli-mode`](../.agents/skills/cli-mode/SKILL.md).
 
 ## Invariants (do not break)
 
 - Exit codes 0–10 stable (`errors.ts`)
-- `--json`: success stdout, error stderr JSON envelope
+- `--json`: success JSON on stdout; stderr holds one JSON object per line (warnings, then at most one error envelope)
 - Dual-plane configure: one authentication mechanism per flag-based invocation; the interactive wizard may configure both planes in one session
 - HTTP log redaction in tests (`setupHttpLog` / `readHttpLog` in `tests/helpers.ts`)
 - `bin/altertable` launcher unchanged
-- No raw `console.log` in commands

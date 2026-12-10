@@ -87,7 +87,7 @@ test('the embedded starter preserves the published example, including its tools 
   const identity = {
     name: 'canonical-example',
     title: 'Canonical example',
-    scope: { organization: 'Acme', environment: 'production' },
+    scope: { organization: 'Brightfold', environment: 'production' },
   };
   const files = createAppFiles(payload, identity);
   async function compare(path: string, prefix = ''): Promise<void> {

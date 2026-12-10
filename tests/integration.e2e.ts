@@ -15,13 +15,13 @@ describe("lakehouse integration flows", () => {
   });
 
   test("upload, upsert, query formats, append, and debug behave against the mock lakehouse", async () => {
-    const uploadFile = await workspace.writeFile("upload.csv", "id,name\n1,Alice\n2,Bob\n");
+    const uploadFile = await workspace.writeFile("upload.csv", "id,name\n1,Harbor Studio\n2,Juniper Labs\n");
     let result = await workspace.runCommand(
       `altertable upload "${uploadFile}" --to memory.main.cli_test --mode overwrite`,
     );
     expect(result.exitCode).toBe(0);
 
-    const upsertFile = await workspace.writeFile("upsert.csv", "id,name\n2,Bobby\n");
+    const upsertFile = await workspace.writeFile("upsert.csv", "id,name\n2,Juniper Media\n");
     result = await workspace.runCommand(
       `altertable upsert "${upsertFile}" --to memory.main.cli_test --key id`,
     );
@@ -29,23 +29,23 @@ describe("lakehouse integration flows", () => {
 
     result = await workspace.runCommand('altertable --json query "SELECT * FROM cli_test WHERE id = 2"');
     expect(result.exitCode).toBe(0);
-    expect(JSON.parse(result.stdout).rows[0][1]).toBe("Bobby");
+    expect(JSON.parse(result.stdout).rows[0][1]).toBe("Juniper Media");
 
     result = await workspace.runCommand('altertable query "SELECT * FROM cli_test ORDER BY id"');
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain("id");
-    expect(result.stdout).toContain("Alice");
+    expect(result.stdout).toContain("Harbor Studio");
 
     result = await workspace.runCommand(
       'altertable query "SELECT * FROM cli_test ORDER BY id" --format markdown',
     );
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain("Alice");
+    expect(result.stdout).toContain("Harbor Studio");
 
     result = await workspace.runCommand('altertable --json query "SELECT * FROM cli_test ORDER BY id"');
     expect(result.exitCode).toBe(0);
     expect(JSON.parse(result.stdout).columns[0]).toEqual({ name: "id", type: "BIGINT" });
-    expect(JSON.parse(result.stdout).rows[0][1]).toBe("Alice");
+    expect(JSON.parse(result.stdout).rows[0][1]).toBe("Harbor Studio");
 
     result = await workspace.runCommand('altertable --agent query "SELECT * FROM cli_test ORDER BY id"');
     expect(result.exitCode).toBe(0);
@@ -79,11 +79,11 @@ describe("lakehouse integration flows", () => {
 
     await workspace.setupHttpLog();
     result = await workspace.runCommand(
-      'altertable append \'{"id": 3, "name": "Charlie"}\' --to memory.main.cli_test',
+      'altertable append \'{"id": 3, "name": "Copperline Health"}\' --to memory.main.cli_test',
     );
     expect(result.exitCode).toBe(0);
     expect(JSON.parse(result.stdout).ok).toBe(true);
-    expect(await workspace.httpLogJsonValue("PAYLOAD")).toEqual({ id: 3, name: "Charlie" });
+    expect(await workspace.httpLogJsonValue("PAYLOAD")).toEqual({ id: 3, name: "Copperline Health" });
 
     result = await workspace.runCommand('altertable --json query "SELECT COUNT(*) AS n FROM cli_test"');
     expect(result.exitCode).toBe(0);
@@ -91,13 +91,13 @@ describe("lakehouse integration flows", () => {
 
     await workspace.setupHttpLog();
     result = await workspace.runCommand(
-      'altertable append \'[{"id": 4, "name": "Delta"}, {"id": 5, "name": "Echo"}]\' --to memory.main.cli_test',
+      'altertable append \'[{"id": 4, "name": "Redwood Logistics"}, {"id": 5, "name": "Atlas Partners"}]\' --to memory.main.cli_test',
     );
     expect(result.exitCode).toBe(0);
     expect(JSON.parse(result.stdout).ok).toBe(true);
     expect(await workspace.httpLogJsonValue("PAYLOAD")).toEqual([
-      { id: 4, name: "Delta" },
-      { id: 5, name: "Echo" },
+      { id: 4, name: "Redwood Logistics" },
+      { id: 5, name: "Atlas Partners" },
     ]);
 
     result = await workspace.runCommand('altertable --json query "SELECT COUNT(*) AS n FROM cli_test"');
@@ -106,7 +106,7 @@ describe("lakehouse integration flows", () => {
 
     await workspace.setupHttpLog();
     result = await workspace.runCommand(
-      'altertable append \'{"id": 6, "name": "Foxtrot"}\' --to memory.main.cli_test --sync',
+      'altertable append \'{"id": 6, "name": "Lumen Robotics"}\' --to memory.main.cli_test --sync',
     );
     expect(result.exitCode).toBe(0);
     expect(JSON.parse(result.stdout).ok).toBe(true);

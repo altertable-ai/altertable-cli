@@ -49,7 +49,7 @@ altertable login [options]
 
 ```bash
 altertable login
-altertable login --org acme --env staging
+altertable login --org brightfold --env staging
 altertable login --replace-profile
 altertable login --service-account "CI Bot" --scope analytics:ro
 altertable login --service-account "CI Bot" --scope ro
@@ -104,13 +104,13 @@ altertable profile configure|list|show|status|switch|current|env|delete
 ```bash
 altertable profile show
 altertable profile configure
-altertable profile configure acme_production --api-key atm_xxx --env production
+altertable profile configure brightfold_production --api-key atm_xxx --env production
 altertable profile configure --scope lakehouse
 altertable profile list
 altertable profile switch
 altertable profile status
-eval "$(altertable profile env acme_staging)"
-altertable --profile acme_staging profile show
+eval "$(altertable profile env brightfold_staging)"
+altertable --profile brightfold_staging profile show
 ```
 
 #### `altertable profile configure`
@@ -149,8 +149,8 @@ altertable profile configure [options] [NAME]
 
 ```bash
 altertable profile configure
-altertable profile configure acme_production --api-key atm_xxx --env production
-altertable profile configure acme_staging --user alice --password-stdin
+altertable profile configure brightfold_production --api-key atm_xxx --env production
+altertable profile configure brightfold_staging --user brightfold_prod --password-stdin
 altertable profile configure --scope lakehouse
 ```
 

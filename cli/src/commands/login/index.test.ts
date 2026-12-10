@@ -223,7 +223,7 @@ describe('login command', () => {
     const cli = await completeBrowserLogin([
       'login',
       '--org',
-      'acme',
+      'brightfold',
       '--env',
       'staging',
     ]);
@@ -232,7 +232,7 @@ describe('login command', () => {
       .match(/https?:\/\/[^\s]+\/oauth\/authorize\?[^\s]+/);
     expect(match).not.toBeNull();
     const url = new URL(match![0]);
-    expect(url.searchParams.get('organization')).toBe('acme');
+    expect(url.searchParams.get('organization')).toBe('brightfold');
     expect(url.searchParams.get('environment')).toBe('staging');
     expect(url.searchParams.get('response_type')).toBe('code');
     expect(url.searchParams.get('code_challenge_method')).toBe('S256');

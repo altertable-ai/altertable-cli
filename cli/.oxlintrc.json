@@ -26,5 +26,79 @@
   },
   "env": {
     "builtin": true
-  }
+  },
+  "overrides": [
+    {
+      "files": ["src/**/*.ts"],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "console",
+            "message": "Write output through the injected sink or writeCommandOutput, warnings with writeCliWarning from @/lib/warnings.ts, and debug lines with logDebug from @/lib/log.ts."
+          },
+          {
+            "name": "fetch",
+            "message": "Send HTTP with sendHttp or sendHttpStream from @/lib/http-request.ts."
+          }
+        ],
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "process",
+            "property": "env",
+            "message": "Read environment variables with readEnv from @/lib/env.ts."
+          },
+          {
+            "object": "process",
+            "property": "exit",
+            "message": "Throw CliError from @/lib/errors.ts; cli.ts maps it to an exit code."
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/**/*.test.ts", "src/test-utils/**", "src/lib/fixtures/**"],
+      "rules": {
+        "no-restricted-globals": "off",
+        "no-restricted-properties": "off"
+      }
+    },
+    {
+      "files": [
+        "src/cli.ts",
+        "src/lib/log.ts",
+        "src/lib/runtime.ts",
+        "src/lib/usage.ts",
+        "src/commands/app/lib/dev-proxy.ts"
+      ],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "fetch",
+            "message": "Send HTTP with sendHttp or sendHttpStream from @/lib/http-request.ts."
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/lib/http.ts", "src/lib/updater.ts"],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "console",
+            "message": "Write output through the injected sink or writeCommandOutput, warnings with writeCliWarning from @/lib/warnings.ts, and debug lines with logDebug from @/lib/log.ts."
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/cli.ts", "src/lib/env.ts"],
+      "rules": {
+        "no-restricted-properties": "off"
+      }
+    }
+  ]
 }

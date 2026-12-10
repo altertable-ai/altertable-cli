@@ -17,13 +17,13 @@ export const profileCommand = defineCommand({
     examples: [
       'altertable profile show',
       'altertable profile configure',
-      'altertable profile configure acme_production --api-key atm_xxx --env production',
+      'altertable profile configure brightfold_production --api-key atm_xxx --env production',
       'altertable profile configure --scope lakehouse',
       'altertable profile list',
       'altertable profile switch',
       'altertable profile status',
-      'eval "$(altertable profile env acme_staging)"',
-      'altertable --profile acme_staging profile show',
+      'eval "$(altertable profile env brightfold_staging)"',
+      'altertable --profile brightfold_staging profile show',
     ],
   },
   subcommands: {

@@ -215,7 +215,7 @@ Sign in interactively with your browser instead of pasting an API key:
 
 ```bash
 altertable login          # opens your browser, stores an OAuth session
-altertable login --org acme --env staging
+altertable login --org brightfold --env staging
 altertable logout         # clears stored credentials and settings for all profiles
 ```
 
@@ -278,7 +278,7 @@ checked when the file backend is selected.
 
 Named profiles store credentials and endpoint overrides per environment. Global display defaults (`query_layout`, `query_max_width`, `query_pager`) stay in the root config and apply to all profiles.
 
-Profile names can be provided explicitly, or derived from an organization slug and environment as `<org>_<env>`. Derived names are normalized to lowercase safe profile names, for example `Acme` + `Production` becomes `acme_production`.
+Profile names can be provided explicitly, or derived from an organization slug and environment as `<org>_<env>`. Derived names are normalized to lowercase safe profile names, for example `Brightfold` + `Production` becomes `brightfold_production`.
 
 ```bash
 # Browser login creates or reuses the signed-in org_env profile and switches to it
@@ -288,39 +288,39 @@ altertable login
 altertable login --replace-profile
 
 # Set up multiple environments with explicit profile names
-altertable profile configure acme_staging --api-key atm_xxx --env staging
-altertable profile configure acme_production --api-key atm_yyy --env production
+altertable profile configure brightfold_staging --api-key atm_xxx --env staging
+altertable profile configure brightfold_production --api-key atm_yyy --env production
 
 # Switch the sticky active profile
-altertable profile switch acme_staging
+altertable profile switch brightfold_staging
 
 # Or choose interactively
 altertable profile switch
 
 # Use a profile for one command
-altertable --profile acme_production profile show
+altertable --profile brightfold_production profile show
 
 # Use a profile for the current shell or direnv
-eval "$(altertable profile env acme_staging)"
+eval "$(altertable profile env brightfold_staging)"
 
 # Inspect profiles
 altertable profile list
 altertable profile current
 altertable profile status
-altertable profile show acme_staging
+altertable profile show brightfold_staging
 ```
 
 Advanced profile commands manage endpoint overrides and inspect existing profiles:
 
 ```bash
 # Verify credentials and show the profile (identity + credential details)
-altertable profile status acme_staging
+altertable profile status brightfold_staging
 
 # Print a shell snippet for direnv or manual use
-altertable profile env acme_staging
+altertable profile env brightfold_staging
 
 # Rename a profile
-altertable profile rename acme_staging acme_stage
+altertable profile rename brightfold_staging brightfold_stage
 ```
 
 Profile selection precedence: `--profile` flag → `ALTERTABLE_PROFILE` env var → `active_profile` config → `default`.

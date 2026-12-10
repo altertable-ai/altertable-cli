@@ -7,13 +7,13 @@ const VALID_WHOAMI = {
   principal: {
     id: 'user-1',
     type: 'User' as const,
-    name: 'Jane',
-    email: 'jane@example.com',
+    name: 'Maya Okafor',
+    email: 'maya.okafor@brightfold.io',
   },
   organization: {
     id: 'org-1',
-    name: 'Acme',
-    slug: 'acme',
+    name: 'Brightfold',
+    slug: 'brightfold',
   },
   authentication_scope: 'user',
   environment_slug: 'production',
@@ -35,7 +35,7 @@ describe('parseWhoamiResponse', () => {
       parseWhoamiResponse(
         JSON.stringify({
           ...VALID_WHOAMI,
-          principal: { type: 'User', name: 'Jane' },
+          principal: { type: 'User', name: 'Maya Okafor' },
         })
       )
     ).toThrow('Management identity response has an invalid shape');

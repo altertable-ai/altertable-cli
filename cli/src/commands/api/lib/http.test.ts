@@ -220,13 +220,13 @@ describe('executeApiHttp', () => {
         {
           urlPattern: '/whoami',
           method: 'GET',
-          body: '{"principal":{"name":"Jane"},"organization":{"name":"Acme"}}',
+          body: '{"principal":{"name":"Maya Okafor"},"organization":{"name":"Brightfold"}}',
         },
       ])
     );
 
     await runApiOperation({ method: 'GET', endpoint: '/whoami' });
-    expect(stdout).toContain('Acme');
+    expect(stdout).toContain('Brightfold');
   });
 
   test('GET --json writes raw API body', async () => {
@@ -240,14 +240,14 @@ describe('executeApiHttp', () => {
         {
           urlPattern: '/whoami',
           method: 'GET',
-          body: '{"principal":{"name":"Jane"},"organization":{"name":"Acme"}}',
+          body: '{"principal":{"name":"Maya Okafor"},"organization":{"name":"Brightfold"}}',
         },
       ])
     );
 
     await runApiOperation({ method: 'GET', endpoint: '/whoami' });
     expect(stdout).toBe(
-      '{"principal":{"name":"Jane"},"organization":{"name":"Acme"}}'
+      '{"principal":{"name":"Maya Okafor"},"organization":{"name":"Brightfold"}}'
     );
   });
 

@@ -51,7 +51,7 @@ describe('configureCredentialStatus', () => {
     expect(configureCredentialStatus(profileName).hasManagement).toBe(true);
 
     secretSet('lakehouse/password', 'secret', profileName);
-    configSet('user', 'alice', profileName);
+    configSet('user', 'brightfold_prod', profileName);
     expect(configureCredentialStatus(profileName).hasLakehouse).toBe(true);
   });
 
@@ -98,7 +98,7 @@ describe('formatConfigureAuthenticationLines', () => {
     secretSet('api-key', 'atm_test', profileName);
     configSet('api_key_env', 'production', profileName);
     secretSet('lakehouse/password', 'secret', profileName);
-    configSet('user', 'alice', profileName);
+    configSet('user', 'brightfold_prod', profileName);
 
     const summary = formatConfigureSessionSummary(profileName, ['management']);
     expect(summary.join('\n')).toContain('management API key');
@@ -171,7 +171,7 @@ describe('buildConfigureShowData', () => {
     secretSet('api-key', 'atm_test', profileName);
     configSet('api_key_env', 'production', profileName);
     secretSet('lakehouse/password', 'lakehouse-pass', profileName);
-    configSet('user', 'alice', profileName);
+    configSet('user', 'brightfold_prod', profileName);
 
     const data = buildConfigureShowData(profileName);
     expect(data.credentials.management).toEqual({
@@ -185,7 +185,7 @@ describe('buildConfigureShowData', () => {
       configured: true,
       mechanism: 'lakehouse_username_password',
       source: 'stored',
-      user: 'alice',
+      user: 'brightfold_prod',
       password: 'set',
     });
     expect(JSON.stringify(data)).not.toContain('atm_test');

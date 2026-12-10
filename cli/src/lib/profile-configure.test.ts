@@ -127,7 +127,7 @@ describe('runConfigureWizard', () => {
 
     const prompts = createMockPrompts({
       selects: ['user-password'],
-      lines: ['alice'],
+      lines: ['brightfold_prod'],
       passwords: ['lake-secret'],
       confirms: [true, true],
     });
@@ -146,7 +146,7 @@ describe('runConfigureWizard', () => {
         });
       });
 
-      expect(configGet('user', profileName)).toBe('alice');
+      expect(configGet('user', profileName)).toBe('brightfold_prod');
       expect(secretGet('lakehouse/password', profileName)).toBe('lake-secret');
     } finally {
       Object.defineProperty(process.stdin, 'isTTY', {
@@ -214,7 +214,7 @@ describe('runConfigureWizard', () => {
 
     const prompts = createMockPrompts({
       selects: ['both', 'user-password'],
-      lines: ['production', 'Acme', 'alice'],
+      lines: ['production', 'Brightfold', 'brightfold_prod'],
       passwords: ['atm_test_key', 'lake-secret'],
       confirms: [true, true, true],
     });
@@ -234,15 +234,20 @@ describe('runConfigureWizard', () => {
         });
       });
 
-      await withConfigureProfileContext('acme_production', profileName => {
-        expect(secretGet('api-key', profileName)).toBe('atm_test_key');
-        expect(configGet('api_key_env', profileName)).toBe('production');
-        expect(configGet('organization_slug', profileName)).toBe('Acme');
-        expect(configGet('user', profileName)).toBe('alice');
-        expect(secretGet('lakehouse/password', profileName)).toBe(
-          'lake-secret'
-        );
-      });
+      await withConfigureProfileContext(
+        'brightfold_production',
+        profileName => {
+          expect(secretGet('api-key', profileName)).toBe('atm_test_key');
+          expect(configGet('api_key_env', profileName)).toBe('production');
+          expect(configGet('organization_slug', profileName)).toBe(
+            'Brightfold'
+          );
+          expect(configGet('user', profileName)).toBe('brightfold_prod');
+          expect(secretGet('lakehouse/password', profileName)).toBe(
+            'lake-secret'
+          );
+        }
+      );
     } finally {
       Object.defineProperty(process.stdin, 'isTTY', {
         value: originalIsTTY,
@@ -261,7 +266,7 @@ describe('runConfigureWizard', () => {
     const metadata: string[] = [];
     const prompts = createMockPrompts({
       selects: ['user-password'],
-      lines: ['alice'],
+      lines: ['brightfold_prod'],
       passwords: ['lake-secret'],
       confirms: [true, true],
     });

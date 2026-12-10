@@ -47,7 +47,7 @@ describe('config', () => {
   test('stores key-value config in protected files', () => {
     const filePath = join(testHome, 'sample');
 
-    kvSet(filePath, 'user', 'alice');
+    kvSet(filePath, 'user', 'brightfold_prod');
     kvSet(filePath, 'user', 'bob');
 
     expect(kvGet(filePath, 'user')).toBe('bob');
@@ -60,7 +60,7 @@ describe('config', () => {
     mkdirSync(directoryPath);
 
     expect(() => kvGet(directoryPath, 'user')).toThrow(ConfigurationError);
-    expect(() => kvSet(directoryPath, 'user', 'alice')).toThrow(
+    expect(() => kvSet(directoryPath, 'user', 'brightfold_prod')).toThrow(
       ConfigurationError
     );
     expect(() => kvUnset(directoryPath, 'user')).toThrow(ConfigurationError);

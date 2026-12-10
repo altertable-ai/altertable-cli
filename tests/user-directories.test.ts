@@ -75,7 +75,7 @@ for (const { name, arguments_, secret } of [
   },
   {
     name: "lakehouse password",
-    arguments_: ["--user", "alice", "--password-stdin"],
+    arguments_: ["--user", "brightfold_prod", "--password-stdin"],
     secret: "password_pipe_test",
   },
 ]) {

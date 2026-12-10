@@ -52,10 +52,12 @@ afterEach(() => {
 
 describe('profile model', () => {
   test('derives safe profile names from organization and environment', () => {
-    expect(deriveProfileName('Acme Inc.', 'Production')).toBe(
-      'acme-inc_production'
+    expect(deriveProfileName('Brightfold Inc.', 'Production')).toBe(
+      'brightfold-inc_production'
     );
-    expect(deriveProfileName('acme', 'prod/eu')).toBe('acme_prod-eu');
+    expect(deriveProfileName('brightfold', 'prod/eu')).toBe(
+      'brightfold_prod-eu'
+    );
   });
 
   test('derives service account profile names from org, environment, and slug', () => {
@@ -83,19 +85,19 @@ describe('profile model', () => {
   });
 
   test('creates and updates profile metadata without credentials', () => {
-    createEmptyProfile('acme_prod');
-    const profile = updateProfile('acme_prod', {
-      organizationSlug: 'acme',
-      organizationName: 'Acme Inc',
+    createEmptyProfile('brightfold_prod');
+    const profile = updateProfile('brightfold_prod', {
+      organizationSlug: 'brightfold',
+      organizationName: 'Brightfold Inc',
       environment: 'production',
       dataPlane: 'https://api.example.com',
       controlPlane: 'https://app.example.com',
     });
 
     expect(profile).toMatchObject({
-      name: 'acme_prod',
+      name: 'brightfold_prod',
       status: 'partial',
-      organization: { slug: 'acme', name: 'Acme Inc' },
+      organization: { slug: 'brightfold', name: 'Brightfold Inc' },
       environment: 'production',
       endpoints: {
         data_plane: 'https://api.example.com',
@@ -106,17 +108,17 @@ describe('profile model', () => {
 
   test('inspects profile-scoped credentials and expiry metadata', async () => {
     await configureRunSet({
-      profile: 'acme_prod',
+      profile: 'brightfold_prod',
       apiKey: 'atm_prod',
       env: 'production',
     });
     await configureRunSet({
-      profile: 'acme_prod',
-      user: 'alice',
+      profile: 'brightfold_prod',
+      user: 'brightfold_prod',
       password: 'secret',
     });
 
-    const profile = inspectProfile('acme_prod');
+    const profile = inspectProfile('brightfold_prod');
     expect(profile.status).toBe('configured');
     expect(profile.auth).toEqual({
       management: 'api_key',
@@ -205,7 +207,7 @@ describe('profile model', () => {
   test('restores profile config and secrets when directory deletion fails', () => {
     createEmptyProfile('staging');
     updateProfile('staging', {
-      organizationSlug: 'acme',
+      organizationSlug: 'brightfold',
       environment: 'staging',
     });
     const originalConfig = readFileSync(profileConfigFile('staging'));
@@ -299,13 +301,13 @@ describe('profile model', () => {
     setActiveProfile('staging');
     const profileId = getProfileId('staging');
 
-    renameProfile('staging', 'acme_staging');
+    renameProfile('staging', 'brightfold_staging');
 
     expect(profileExists('staging')).toBe(false);
-    expect(profileExists('acme_staging')).toBe(true);
-    expect(getActiveProfileName()).toBe('acme_staging');
-    expect(getProfileId('acme_staging')).toBe(profileId);
-    expect(secretGet('api-key', 'acme_staging')).toBe('atm_staging');
+    expect(profileExists('brightfold_staging')).toBe(true);
+    expect(getActiveProfileName()).toBe('brightfold_staging');
+    expect(getProfileId('brightfold_staging')).toBe(profileId);
+    expect(secretGet('api-key', 'brightfold_staging')).toBe('atm_staging');
     expect(secretGet('api-key', 'staging')).toBe('');
   });
 
@@ -322,15 +324,15 @@ describe('profile model', () => {
     const profileId = getProfileId('staging');
     const callsBeforeRename = keychain.calls.length;
 
-    renameProfile('staging', 'acme_staging', keychain.store);
+    renameProfile('staging', 'brightfold_staging', keychain.store);
 
-    expect(getProfileId('acme_staging')).toBe(profileId);
-    expect(keychain.store.secretGet('api-key', 'acme_staging')).toBe(
+    expect(getProfileId('brightfold_staging')).toBe(profileId);
+    expect(keychain.store.secretGet('api-key', 'brightfold_staging')).toBe(
       'atm_staging'
     );
-    expect(keychain.store.secretGet('lakehouse/password', 'acme_staging')).toBe(
-      'lakehouse-secret'
-    );
+    expect(
+      keychain.store.secretGet('lakehouse/password', 'brightfold_staging')
+    ).toBe('lakehouse-secret');
     const renameCalls = keychain.calls.slice(callsBeforeRename);
     expect(
       renameCalls.some(args => args.includes('add-generic-password'))
@@ -363,7 +365,7 @@ describe('profile model', () => {
     keychain.store.secretSet('api-key', 'atm_staging', 'staging');
 
     expect(() =>
-      renameProfile('staging', 'acme_staging', keychain.store, {
+      renameProfile('staging', 'brightfold_staging', keychain.store, {
         renameDirectory(source, target) {
           renameSync(profileDir(source), profileDir(target));
         },
@@ -371,7 +373,7 @@ describe('profile model', () => {
           rmSync(profileDir(name), { recursive: true, force: true });
         },
         setActive(name) {
-          if (name === 'acme_staging') {
+          if (name === 'brightfold_staging') {
             throw new Error('simulated active-profile failure');
           }
           setActiveProfile(name);
@@ -380,10 +382,10 @@ describe('profile model', () => {
     ).toThrow('simulated active-profile failure');
 
     expect(profileExists('staging')).toBe(true);
-    expect(profileExists('acme_staging')).toBe(false);
+    expect(profileExists('brightfold_staging')).toBe(false);
     expect(getActiveProfileName()).toBe('staging');
     expect(keychain.store.secretGet('api-key', 'staging')).toBe('atm_staging');
-    expect(keychain.store.secretGet('api-key', 'acme_staging')).toBe('');
+    expect(keychain.store.secretGet('api-key', 'brightfold_staging')).toBe('');
   });
 
   test('reports incomplete recovery after profile rename fails', () => {
@@ -393,7 +395,7 @@ describe('profile model', () => {
 
     let thrown: unknown;
     try {
-      renameProfile('staging', 'acme_staging', keychain.store, {
+      renameProfile('staging', 'brightfold_staging', keychain.store, {
         renameDirectory(source, target) {
           renameSync(profileDir(source), profileDir(target));
         },
@@ -402,7 +404,7 @@ describe('profile model', () => {
         },
         setActive(name) {
           throw new Error(
-            name === 'acme_staging'
+            name === 'brightfold_staging'
               ? 'simulated rename completion failure'
               : 'simulated active restore failure'
           );

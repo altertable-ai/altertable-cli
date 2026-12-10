@@ -16,7 +16,10 @@ afterEach(() => workspace.cleanup());
 
 describe('upload command', () => {
   test('sends the mode without logging file contents', async () => {
-    const uploadFile = workspace.writeFile('data.csv', 'id,name\n1,Alice');
+    const uploadFile = workspace.writeFile(
+      'data.csv',
+      'id,name\n1,Harbor Studio'
+    );
     workspace.writeMocks([
       { urlPattern: '/upload', method: 'POST', body: '{"ok":true}' },
     ]);

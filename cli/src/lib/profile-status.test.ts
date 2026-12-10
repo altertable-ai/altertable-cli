@@ -14,7 +14,7 @@ let testHome = '';
 let mockFile = '';
 
 const WHOAMI_BODY =
-  '{"principal":{"type":"User","name":"Jane","email":"j@x.io"},"organization":{"name":"Acme","slug":"acme"}}';
+  '{"principal":{"type":"User","name":"Maya Okafor","email":"maya.okafor@brightfold.io"},"organization":{"name":"Brightfold","slug":"brightfold"}}';
 
 beforeEach(() => {
   testHome = mkdtempSync(join(tmpdir(), 'altertable-profile-status-test-'));
@@ -53,7 +53,7 @@ describe('configureVerify', () => {
     });
     await runWithCliRuntime(runtime, async () => {
       await configureRunSet({ apiKey: 'atm_test', env: 'prod' });
-      await configureRunSet({ user: 'alice', password: 'secret' });
+      await configureRunSet({ user: 'brightfold_prod', password: 'secret' });
       refreshCliRuntimeContext(runtime.context);
 
       const result = await configureVerify(
@@ -86,7 +86,7 @@ describe('configureVerify', () => {
       agent: false,
     });
     await runWithCliRuntime(runtime, async () => {
-      await configureRunSet({ user: 'alice', password: 'secret' });
+      await configureRunSet({ user: 'brightfold_prod', password: 'secret' });
       refreshCliRuntimeContext(runtime.context);
 
       const result = await configureVerify(
