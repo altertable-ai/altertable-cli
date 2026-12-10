@@ -1,6 +1,6 @@
 ---
 name: cli-output
-description: Write Altertable CLI output for people and agents. Use when adding or changing help text, command descriptions, examples, human or `--json` output, stderr messages, error wording, or exit codes.
+description: Rules for Altertable CLI output that people and agents read. Use when adding or changing help text, examples, human or `--json` output, stderr messages, warnings, or error wording. For the steps to change exit codes or deprecate something, cli-mode picks the playbook.
 ---
 
 # CLI output
@@ -20,7 +20,7 @@ People read the CLI in a terminal. Scripts and agents parse it. Every change ser
 
 - Warn only with `writeCliWarning` from `cli/src/lib/warnings.ts`. It prints `[WARN] …` for people and a one-line JSON object in JSON mode.
 - Give every warning a `code` from the closed `CliWarningCode` type. A new code adds a member there and to the warning code list in `README.md`; scripts match on codes, so never rename one.
-- Deprecate a flag or command by setting `deprecated` on it, following [`deprecate`](../cli-mode/playbooks/deprecate.md). The parser warns; never write a deprecation warning by hand.
+- Deprecations warn through the parser; never write a deprecation warning by hand. The steps are in the [`deprecate`](../cli-mode/playbooks/deprecate.md) playbook.
 
 ## Help text
 
@@ -34,7 +34,7 @@ People read the CLI in a terminal. Scripts and agents parse it. Every change ser
 - Say what failed, then what to do: `Pass --yes to delete a profile.` Write full sentences that end with a period.
 - Name the value: `Profile not found: ${name}`. Give an example when the format is not obvious: `Provide a data app slug, e.g. APP-1.`
 - Put long or secondary context in `details`. It prints under the message and goes into the JSON envelope.
-- Throw `CliError` for usage and validation, and `ConfigurationError` for missing or broken profiles and setup. HTTP errors map to exit codes in `cli/src/lib/errors.ts`; do not choose codes in commands.
+- Throw `CliError` for usage and validation, and `ConfigurationError` for missing or broken profiles and setup. HTTP errors map to exit codes in `cli/src/lib/errors.ts`; do not choose codes in commands. Changing a code follows the [`error-contract`](../cli-mode/playbooks/error-contract.md) playbook.
 - Never print a secret, token, or password, even in `--debug` output.
 
 ## Words
@@ -42,6 +42,7 @@ People read the CLI in a terminal. Scripts and agents parse it. Every change ser
 - Use the product's terms: profile, data plane or lakehouse, management API, data app, catalog.
 - Use `pluralizeLabel` for counts: `3 rows`, `1 row`.
 - Spell out flags with their dashes, in backticks in Markdown and bare in the terminal.
+- In docs and examples, pass secrets with `--password-stdin` or `--api-key-stdin`, and use Brightfold names from `cli/src/test-utils/world.ts`.
 
 ## Check it
 

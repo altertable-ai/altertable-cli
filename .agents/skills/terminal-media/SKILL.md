@@ -1,6 +1,6 @@
 ---
 name: terminal-media
-description: Capture before/after terminal transcripts, or a recording of an interactive flow, for an Altertable CLI change and put them in its pull request. Use when opening or updating a PR that changes help, output, errors, prompts, or progress.
+description: Capture before/after terminal transcripts, or a recording of an interactive flow, for an Altertable CLI change and put them in its pull request. Use when opening or updating a PR that changes help, output, errors, prompts, or progress. Data app UI in a browser needs browser screenshots instead; this skill covers terminal output only.
 ---
 
 # Terminal media

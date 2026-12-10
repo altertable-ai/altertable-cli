@@ -1,6 +1,6 @@
 # Agent guide — `cli/`
 
-Repo-level router: [../AGENTS.md](../AGENTS.md). Run `bun run check` from repo root.
+Repo-level router: [../AGENTS.md](../AGENTS.md).
 
 Executor-oriented notes for working in the TypeScript CLI subtree.
 
@@ -10,35 +10,9 @@ Executor-oriented notes for working in the TypeScript CLI subtree.
 - Runtime: [Bun](https://bun.sh); version pinned in [../.bun-version](../.bun-version)
 - Full user docs: [README](../README.md)
 
-## Verification commands
+## Verification
 
-Preferred — from repo root:
-
-Install dependencies separately with `bun run setup` from the repository root before verification.
-
-```bash
-bun run check --quick    # skip browser and packaged-artifact tests
-bun run check            # full gate (mirrors CI minus native compile)
-bun run check --integration   # + tests/integration.e2e.ts (mock at :15000)
-```
-
-Manual equivalents from `cli/`:
-
-```bash
-bun run typecheck
-bun run lint
-bun run format:check
-bun test
-bun run test:coverage
-bun run knip
-```
-
-Top-level black-box tests from repo root:
-
-```bash
-bun test "$PWD"/tests/*.test.ts
-bun test "$PWD"/tests/integration.e2e.ts
-```
+Commands, focused tests, and the reviewer handoff live in [`verify-cli`](../.agents/skills/verify-cli/SKILL.md).
 
 ## Architecture
 
@@ -64,18 +38,9 @@ bun test "$PWD"/tests/integration.e2e.ts
 - Explicit variable names; match surrounding file style
 - Minimal scope — focused diffs only
 
-## Error contract
+## Output, errors, and tests
 
-- Stable exit codes in `src/lib/errors.ts` — do not renumber
-- `--json` errors go to stderr; success JSON to stdout
-- Write warnings with `writeCliWarning` (`src/lib/warnings.ts`) and a stable `code`, never with `writeHuman` or `console.error`; JSON mode needs one JSON object per stderr line
-- Use `CliError` / `ConfigurationError` for user-facing validation
-
-## Secrets and config in tests
-
-- Never commit credentials
-- Tests use `ALTERTABLE_SECRET_BACKEND=file` and temp dirs via `ALTERTABLE_CONFIG_HOME`
-- Prefer `--password-stdin` / `--api-key-stdin` in docs and examples
+Output, warning, and error rules live in [`cli-output`](../.agents/skills/cli-output/SKILL.md). Test hygiene, including secrets and config, lives in [`verify-cli`](../.agents/skills/verify-cli/SKILL.md).
 
 ## Specs
 
@@ -159,10 +124,6 @@ metadata; do not inspect or rewrite raw argv in parent handlers.
 ## Playbooks
 
 Step-by-step recipes for new commands, management operations, error contract changes, deprecations, and refactors live in [`cli-mode`](../.agents/skills/cli-mode/SKILL.md).
-
-## Testing guide
-
-Which tests to run for each kind of change, and how to hand reviewers a command, live in [`verify-cli`](../.agents/skills/verify-cli/SKILL.md).
 
 ## Invariants (do not break)
 
