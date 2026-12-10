@@ -19,13 +19,13 @@ test('distributed example filters registered queries and supports inspection acr
   await expect(chart).toContainText('Alpha');
   await expect(chart).toContainText('Beta');
   await page
-    .getByRole('button', { name: 'All groups Group', exact: true })
+    .getByRole('button', { name: 'Group All groups', exact: true })
     .click();
   await page.getByRole('option', { name: 'Gamma', exact: true }).click();
   await expect(chart).toContainText('Gamma');
   await expect(chart).not.toContainText('Alpha');
   await expect(page.getByText('No matching groups')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Gamma Group', exact: true }).click();
+  await page.getByRole('button', { name: 'Group Gamma', exact: true }).click();
   await page.getByRole('option', { name: 'Alpha', exact: true }).click();
   await expect(chart).toContainText('Alpha');
   await expect(chart).not.toContainText('Beta');
@@ -38,7 +38,7 @@ test('distributed example filters registered queries and supports inspection acr
     page.getByRole('button', { name: 'Switch to light theme' })
   ).toBeVisible();
   await expect(
-    page.getByRole('button', { name: 'Alpha Group', exact: true })
+    page.getByRole('button', { name: 'Group Alpha', exact: true })
   ).toBeEnabled();
   await page.screenshot({
     animations: 'disabled',
@@ -80,8 +80,13 @@ test('loading, empty, failure and recovery keep the example usable', async ({
   });
   release();
   await expect(chart).toBeVisible();
+  // The starter caches results for its `maxAge`, so a reload would show them again.
+  const refresh = page.getByRole('button', {
+    name: 'Refresh data',
+    exact: true,
+  });
   await request.post(control, { data: 'failure' });
-  await page.reload();
+  await refresh.click();
   await expect(page.getByRole('alert').first()).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath('starter-error.png'),
@@ -89,18 +94,22 @@ test('loading, empty, failure and recovery keep the example usable', async ({
   });
   await request.post(control, { data: 'success' });
   await page
-    .getByRole('button', { name: 'Retry', exact: true })
+    .getByRole('button', { name: 'Try again', exact: true })
     .first()
     .click();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(chart).toBeVisible();
   await request.post(control, { data: 'empty' });
-  await page.reload();
+  await refresh.click();
   await expect(page.getByText('No matching groups').first()).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath('starter-empty.png'),
     fullPage: true,
   });
+  // Leave fresh results in the server's cache for the next project's run.
+  await request.post(control, { data: 'success' });
+  await refresh.click();
+  await expect(chart).toBeVisible();
 });
 
 test('local transport only accepts registered queries and declared parameters', async ({
