@@ -25,13 +25,12 @@ Data app starter, distribution, and SDK upgrades follow [`data-app/AGENTS.md`](.
 
 ## 2. Apply the principles
 
-| Principle               | Apply when                                                                                                                                |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| One command descriptor  | Adding help, completion, docs, or agent output. Declare it on command `metadata` and `args`; never build a parallel command list.         |
-| Declarative requests    | Sending HTTP. Build a plain request value, then send it; keep it free of side effects so it can back a dry run.                           |
-| Output through the sink | Writing anything. Commands write through the injected `sink` or `writeCommandOutput`, so `--json`, pagers, and tests see the same output. |
-| Stable contracts        | Touching exit codes, `--json` shapes, flag names, or env vars. Scripts and agents depend on them; add, never rename or renumber.          |
-| Test the contract       | Adding a test. Run the command as a user would and assert stdout, stderr, exit code, and the HTTP log, not internals.                     |
+| Principle              | Apply when                                                                                                                        |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| One command descriptor | Adding help, completion, docs, or agent output. Declare it on command `metadata` and `args`; never build a parallel command list. |
+| Declarative requests   | Sending HTTP. Build a plain request value, then send it; keep it free of side effects so it can back a dry run.                   |
+| Stable contracts       | Touching exit codes, `--json` shapes, flag names, or env vars. Scripts and agents depend on them; add, never rename or renumber.  |
+| Test the contract      | Adding a test. Run the command as a user would and assert stdout, stderr, exit code, and the HTTP log, not internals.             |
 
 Your final report and PR description name each principle that changed a decision, and the decision it changed.
 

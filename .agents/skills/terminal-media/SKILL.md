@@ -28,11 +28,9 @@ Run once per command from the repository root, naming each file after what it sh
 bun .agents/skills/terminal-media/scripts/capture.ts --name profile-list --before -- profile list
 ```
 
-- The script runs `bin/altertable` with a temporary config home, no color, and 100 columns, with stdout and stderr interleaved, and prints the file it wrote. Its header lists every option.
-- Agent mode is off so the transcript shows human output. Pass `--json` or `--agent` in the command to capture structured output.
-- `--before` also runs the command on the merge base with `--base` (default `origin/main`) in a temporary worktree, and removes it afterwards.
-- `ALTERTABLE_*` variables pass through. Set the mock variables from [`verify-cli`](../verify-cli/SKILL.md) for lakehouse commands.
-- Output goes to the Git dir's `terminal-media/` folder, outside the worktree. Never commit it.
+- The script's header lists every option. `--before` adds the same command on `origin/main`, or on `--base`.
+- It captures human output. Pass `--json` or `--agent` in the command to capture structured output.
+- Set the mock variables from [`verify-cli`](../verify-cli/SKILL.md) for lakehouse commands; `ALTERTABLE_*` variables pass through.
 
 Paste each file's Markdown into the PR body, following `.github/pull_request_template.md`. Keep it short: cut long tables to the rows that show the change.
 

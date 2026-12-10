@@ -11,8 +11,7 @@ Run `bun run setup` once in a fresh clone or worktree, and `git submodule update
 
 ## Workflow
 
-1. If `cli/openapi/openapi.yaml` or command `metadata` or `args` changed, run `bun run --cwd cli generate`. `generate:check` fails on drift otherwise.
-2. Run the focused tests for the change:
+1. Run the focused tests for the change:
 
    | Change                      | Run from the repository root                                                       |
    | --------------------------- | ---------------------------------------------------------------------------------- |
@@ -23,11 +22,11 @@ Run `bun run setup` once in a fresh clone or worktree, and `git submodule update
    | Completion structure        | `bun run --cwd cli test src/commands/completion`                                   |
    | Data app starter or upgrade | `bun run --cwd cli data-app:check`, then `bun run --cwd cli data-app:test:browser` |
 
-3. Run `bun run check --quick`. It runs typecheck, lint, format, generated drift, unit tests with coverage, Knip, and the black-box tests in `tests/`.
-4. Before a PR, run `bun run check`, which adds data app browser tests and package checks.
-5. For lakehouse HTTP paths, start the mock and run `bun run check --integration`. `scripts/verify.sh` prints the `docker run` command when the mock is not running.
-6. Run the changed command through `bin/altertable` and read its human output, `--json` output, stderr, and exit code yourself.
-7. Report the commands you ran, what you observed, and any gap, such as a path you could not reach without production credentials.
+2. Run `bun run check --quick`, and follow what each failure says.
+3. Before a PR, run `bun run check`, which adds data app browser tests and package checks.
+4. For lakehouse HTTP paths, run `bun run check --integration`.
+5. Run the changed command through `bin/altertable` and read its human output, `--json` output, stderr, and exit code yourself.
+6. Report the commands you ran, what you observed, and any gap, such as a path you could not reach without production credentials.
 
 ## Hand reviewers a command
 
@@ -44,7 +43,5 @@ Point it at the mock on port 15000 when the command needs the lakehouse. These a
 
 ## Test hygiene
 
-- Tests set `ALTERTABLE_SECRET_BACKEND=file` and a temporary `ALTERTABLE_CONFIG_HOME`. Never commit credentials.
-- Use the Brightfold world from `cli/src/test-utils/world.ts` for organizations, people, profiles, catalogs, and rows in tests, help examples, and docs. `tests/mock-http.ts` defaults to it.
 - Assert redacted HTTP logs with `setupHttpLog` and `readHttpLog` from `tests/helpers.ts`.
 - Lakehouse endpoint coverage lives in the [spec conformance table](../../../DEVELOPMENT.md#cli-spec-conformance-lakehouse).
