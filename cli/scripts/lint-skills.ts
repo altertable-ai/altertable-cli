@@ -2,18 +2,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import {
-  type SkillFile,
-  collectEnforcers,
-  lintSkills,
-} from '@/../scripts/lint-skills.lib.ts';
+import { type SkillFile, lintSkills } from '@/../scripts/lint-skills.lib.ts';
 
 const ROOT = join(import.meta.dir, '../..');
 const SKILLS_DIRECTORY = '.agents/skills';
-
-async function readJson<T>(path: string): Promise<T> {
-  return JSON.parse(await readFile(join(ROOT, path), 'utf8')) as T;
-}
 
 async function main() {
   const paths = await Array.fromAsync(
@@ -25,24 +17,11 @@ async function main() {
       content: await readFile(join(ROOT, path), 'utf8'),
     }))
   );
-  type PackageJson = { scripts?: Record<string, string> };
-  const [rootPackage, cliPackage, oxlintConfig] = await Promise.all([
-    readJson<PackageJson>('package.json'),
-    readJson<PackageJson>('cli/package.json'),
-    readJson<Parameters<typeof collectEnforcers>[0]['oxlintConfig']>(
-      'cli/.oxlintrc.json'
-    ),
-  ]);
-
   const issues = lintSkills({
     files,
     routerPath: `${SKILLS_DIRECTORY}/cli-mode/SKILL.md`,
     catalogPath: `${SKILLS_DIRECTORY}/cli-mode/platform.md`,
     verifyPath: `${SKILLS_DIRECTORY}/verify-cli/SKILL.md`,
-    enforcers: collectEnforcers({
-      oxlintConfig,
-      packageScripts: { ...rootPackage.scripts, ...cliPackage.scripts },
-    }),
     pathExists: path => existsSync(join(ROOT, path)),
     readSource: path => {
       const file = join(ROOT, 'cli/src', path);

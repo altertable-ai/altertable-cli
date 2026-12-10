@@ -31,9 +31,12 @@
     {
       "files": ["src/**/*.ts"],
       "rules": {
-        "no-console": "error",
         "no-restricted-globals": [
           "error",
+          {
+            "name": "console",
+            "message": "Write output through the injected sink or writeCommandOutput, warnings with writeCliWarning from @/lib/warnings.ts, and debug lines with logDebug from @/lib/log.ts."
+          },
           {
             "name": "fetch",
             "message": "Send HTTP with sendHttp or sendHttpStream from @/lib/http-request.ts."
@@ -57,7 +60,6 @@
     {
       "files": ["src/**/*.test.ts", "src/test-utils/**", "src/lib/fixtures/**"],
       "rules": {
-        "no-console": "off",
         "no-restricted-globals": "off",
         "no-restricted-properties": "off"
       }
@@ -71,13 +73,25 @@
         "src/commands/app/lib/dev-proxy.ts"
       ],
       "rules": {
-        "no-console": "off"
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "fetch",
+            "message": "Send HTTP with sendHttp or sendHttpStream from @/lib/http-request.ts."
+          }
+        ]
       }
     },
     {
       "files": ["src/lib/http.ts", "src/lib/updater.ts"],
       "rules": {
-        "no-restricted-globals": "off"
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "console",
+            "message": "Write output through the injected sink or writeCommandOutput, warnings with writeCliWarning from @/lib/warnings.ts, and debug lines with logDebug from @/lib/log.ts."
+          }
+        ]
       }
     },
     {

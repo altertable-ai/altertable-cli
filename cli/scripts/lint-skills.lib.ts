@@ -10,7 +10,6 @@ export type SkillLintContext = {
   catalogPath: string;
   /** The skill every playbook that changes code must end with. */
   verifyPath: string;
-  enforcers: Set<string>;
   pathExists: (path: string) => boolean;
   /** Reads a source file by its path under `cli/src/`, or undefined when it is missing. */
   readSource: (path: string) => string | undefined;
@@ -113,42 +112,25 @@ function checkCatalog(context: SkillLintContext): SkillIssue[] {
 
   const lines = catalog.content.split('\n');
   const header = lines.find(line => line.startsWith('| Concern'));
-  const enforcedColumn = header ? splitRow(header).indexOf('Enforced by') : -1;
-  if (enforcedColumn === -1) {
+  const useColumn = header ? splitRow(header).indexOf('Use') : -1;
+  if (useColumn === -1) {
     return [
       {
         file: catalog.path,
         line: 1,
-        reason: 'catalog table needs an "Enforced by" column',
+        reason: 'catalog table needs a "Use" column',
       },
     ];
   }
 
-  const useColumn = header ? splitRow(header).indexOf('Use') : -1;
   return lines.flatMap((line, index) => {
     if (!line.startsWith('|') || line === header || /^\|[\s|-]+$/.test(line)) {
       return [];
     }
-    const cells = splitRow(line);
-    const issue = (reason: string) => ({
-      file: catalog.path,
-      line: index + 1,
-      reason,
-    });
-    const unknownEnforcers = [
-      ...(cells[enforcedColumn] ?? '').matchAll(BACKTICKED),
-    ]
-      .map(match => match[1] ?? '')
-      .filter(name => !context.enforcers.has(name))
-      .map(name =>
-        issue(`"Enforced by" names unknown rule or script "${name}"`)
-      );
-    return [
-      ...unknownEnforcers,
-      ...checkNamedExports(cells[useColumn] ?? '', context.readSource).map(
-        issue
-      ),
-    ];
+    return checkNamedExports(
+      splitRow(line)[useColumn] ?? '',
+      context.readSource
+    ).map(reason => ({ file: catalog.path, line: index + 1, reason }));
   });
 }
 
@@ -251,23 +233,4 @@ function findAll(
     value: match[1] ?? '',
     line: file.content.slice(0, match.index).split('\n').length,
   }));
-}
-
-type OxlintConfig = {
-  rules?: Record<string, unknown>;
-  overrides?: Array<{ rules?: Record<string, unknown> }>;
-};
-
-export function collectEnforcers({
-  oxlintConfig,
-  packageScripts,
-}: {
-  oxlintConfig: OxlintConfig;
-  packageScripts: Record<string, string>;
-}): Set<string> {
-  const configuredRules = [
-    oxlintConfig.rules,
-    ...(oxlintConfig.overrides ?? []).map(override => override.rules),
-  ].flatMap(rules => Object.keys(rules ?? {}));
-  return new Set([...configuredRules, ...Object.keys(packageScripts)]);
 }
