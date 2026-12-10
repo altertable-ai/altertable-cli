@@ -9,6 +9,7 @@ import {
 const ROUTER = '.agents/skills/cli-mode/SKILL.md';
 const CATALOG = '.agents/skills/cli-mode/platform.md';
 const PLAYBOOK = '.agents/skills/cli-mode/playbooks/bug-fix.md';
+const VERIFY = '.agents/skills/verify-cli/SKILL.md';
 
 const router: SkillFile = {
   path: ROUTER,
@@ -17,7 +18,7 @@ name: cli-mode
 description: Start here.
 ---
 
-[bug-fix](playbooks/bug-fix.md) and the [catalog](platform.md).
+[bug-fix](playbooks/bug-fix.md), the [catalog](platform.md), and [verify-cli](../verify-cli/SKILL.md).
 `,
 };
 
@@ -37,14 +38,24 @@ const sources: Record<string, string> = {
     'export type CliWarningCode = "deprecated";\nexport function writeCliWarning() {}\n',
 };
 
-const playbook: SkillFile = { path: PLAYBOOK, content: '# Bug fix\n' };
+const playbook: SkillFile = {
+  path: PLAYBOOK,
+  content:
+    '# Bug fix\n\n1. Verify through [verify-cli](../../verify-cli/SKILL.md).\n',
+};
+const verify: SkillFile = {
+  path: VERIFY,
+  content: '---\nname: verify-cli\ndescription: Verify.\n---\n',
+};
 
-function lint(files: SkillFile[]) {
+function lint(skillFiles: SkillFile[]) {
+  const files = [...skillFiles, verify];
   const paths = new Set(files.map(file => file.path));
   return lintSkills({
     files,
     routerPath: ROUTER,
     catalogPath: CATALOG,
+    verifyPath: VERIFY,
     enforcers: collectEnforcers({
       oxlintConfig: { overrides: [{ rules: { 'no-console': 'error' } }] },
       packageScripts: { 'generate:check': 'bun run generate --check' },
@@ -89,11 +100,31 @@ describe('lintSkills', () => {
   test('reports broken links and playbooks the router does not reach', () => {
     const orphan: SkillFile = {
       path: '.agents/skills/cli-mode/playbooks/orphan.md',
-      content: 'See [missing](missing.md).\n',
+      content: 'Change no code. See [missing](missing.md).\n',
     };
     expect(lint([router, catalog('—'), playbook, orphan])).toEqual([
       `${orphan.path}:1 broken link to .agents/skills/cli-mode/playbooks/missing.md`,
       `${orphan.path}:1 not reachable from ${ROUTER}; add it to the router`,
+    ]);
+  });
+
+  test('requires playbooks that change code to end with verification', () => {
+    const unverified: SkillFile = {
+      path: '.agents/skills/cli-mode/playbooks/refactor.md',
+      content: '# Refactor\n\n1. Move callers.\n',
+    };
+    const readOnly: SkillFile = {
+      path: '.agents/skills/cli-mode/playbooks/investigation.md',
+      content: '# Investigation\n\nChange no code unless the user asks.\n',
+    };
+    const routed: SkillFile = {
+      ...router,
+      content: `${router.content}[refactor](playbooks/refactor.md) [investigation](playbooks/investigation.md)\n`,
+    };
+    expect(
+      lint([routed, catalog('—'), playbook, unverified, readOnly])
+    ).toEqual([
+      `${unverified.path}:3 playbook changes code but never links ${VERIFY}; end it with that step, or say "Change no code"`,
     ]);
   });
 

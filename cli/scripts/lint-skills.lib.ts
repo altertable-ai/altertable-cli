@@ -8,6 +8,8 @@ export type SkillLintContext = {
   files: SkillFile[];
   routerPath: string;
   catalogPath: string;
+  /** The skill every playbook that changes code must end with. */
+  verifyPath: string;
   enforcers: Set<string>;
   pathExists: (path: string) => boolean;
   /** Reads a source file by its path under `cli/src/`, or undefined when it is missing. */
@@ -31,6 +33,7 @@ export function lintSkills(context: SkillLintContext): SkillIssue[] {
     ...context.files.flatMap(file => checkLinks(file, context.pathExists)),
     ...checkCatalog(context),
     ...checkRouterCoverage(context),
+    ...checkPlaybooksVerify(context),
   ];
 }
 
@@ -174,6 +177,25 @@ function exportsName(source: string, name: string): boolean {
     'm'
   );
   return declaration.test(source) || list.test(source);
+}
+
+/** A playbook that may change code links the verification skill; read-only ones say "Change no code". */
+function checkPlaybooksVerify(context: SkillLintContext): SkillIssue[] {
+  const playbooks = `${dirname(context.routerPath)}/playbooks/`;
+  return context.files
+    .filter(file => file.path.startsWith(playbooks))
+    .filter(file => !file.content.includes('Change no code'))
+    .filter(
+      file =>
+        !findAll(file, MARKDOWN_LINK).some(
+          ({ value }) => resolveLink(file.path, value) === context.verifyPath
+        )
+    )
+    .map(file => ({
+      file: file.path,
+      line: file.content.trimEnd().split('\n').length,
+      reason: `playbook changes code but never links ${context.verifyPath}; end it with that step, or say "Change no code"`,
+    }));
 }
 
 function checkRouterCoverage(context: SkillLintContext): SkillIssue[] {

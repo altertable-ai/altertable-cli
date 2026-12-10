@@ -38,6 +38,7 @@ async function main() {
     files,
     routerPath: `${SKILLS_DIRECTORY}/cli-mode/SKILL.md`,
     catalogPath: `${SKILLS_DIRECTORY}/cli-mode/platform.md`,
+    verifyPath: `${SKILLS_DIRECTORY}/verify-cli/SKILL.md`,
     enforcers: collectEnforcers({
       oxlintConfig,
       packageScripts: { ...rootPackage.scripts, ...cliPackage.scripts },
