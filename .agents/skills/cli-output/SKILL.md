@@ -10,11 +10,17 @@ People read the CLI in a terminal. Scripts and agents parse it. Every change ser
 ## Streams and modes
 
 - Stdout carries the result. Stderr carries errors, warnings, progress, and metadata (`sink.writeMetadata`). A pipeline must get only the result on stdout.
-- `--json` makes stdout one JSON document and stderr a JSON error envelope. `--agent` turns on the same structured output and help. It is on by default when an agent environment variable such as `CLAUDECODE` or `CODEX_THREAD_ID` is set (`AGENT_ENV_VARIABLES` in `cli/src/lib/global-flags.ts`); `--no-agent` turns it off.
+- `--json` makes stdout one JSON document and stderr one JSON object per line: warning objects (`{"warning":true,"code":…,"message":…}`), then at most one error envelope. `sink.writeMetadata` lines are left out in JSON mode. `--debug` adds plain-text lines, so scripts leave it off. `--agent` turns on the same structured output and help. It is on by default when an agent environment variable such as `CLAUDECODE` or `CODEX_THREAD_ID` is set (`AGENT_ENV_VARIABLES` in `cli/src/lib/global-flags.ts`); `--no-agent` turns it off.
 - Check `sink.json`, never the flags. It covers `--json` and agent mode.
 - Every human result has a `--json` twin with the same facts. Prefer the API's own field names and shapes in JSON; render tables and labels only for people.
 - Explicit formats win: `query --format csv` stays CSV in agent mode.
 - Show progress and colors only on an interactive stderr. `lib/progress.ts` and `ui/terminal/styles.ts` already check.
+
+## Warnings and deprecations
+
+- Warn only with `writeCliWarning` from `cli/src/lib/warnings.ts`. It prints `[WARN] …` for people and a one-line JSON object in JSON mode.
+- Give every warning a `code` from the closed `CliWarningCode` type. A new code adds a member there and to the warning code list in `README.md`; scripts match on codes, so never rename one.
+- Deprecate a flag or command by setting `deprecated` on it, following [`deprecate`](../cli-mode/playbooks/deprecate.md). The parser warns; never write a deprecation warning by hand.
 
 ## Help text
 

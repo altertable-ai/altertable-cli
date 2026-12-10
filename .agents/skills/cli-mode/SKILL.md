@@ -17,6 +17,7 @@ Match the user's intent, not keywords. Follow-ups such as "continue" or "do it" 
 | New or changed management REST operation in the OpenAPI spec | [`management-operation`](playbooks/management-operation.md) |
 | Something behaves wrongly                                    | [`bug-fix`](playbooks/bug-fix.md)                           |
 | Change exit codes or the JSON error envelope                 | [`error-contract`](playbooks/error-contract.md)             |
+| Deprecate or remove a flag or command                        | [`deprecate`](playbooks/deprecate.md)                       |
 | Restructure, deduplicate, or extract without new behavior    | [`refactor`](playbooks/refactor.md)                         |
 | Explain, locate, or diagnose without editing                 | [`investigation`](playbooks/investigation.md)               |
 

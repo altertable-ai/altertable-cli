@@ -158,16 +158,7 @@ metadata; do not inspect or rewrite raw argv in parent handlers.
 
 ## Playbooks
 
-Step-by-step recipes for new commands, management operations, error contract changes, and refactors live in [`cli-mode`](../.agents/skills/cli-mode/SKILL.md).
-
-### Recipe D — Deprecate a flag or command
-
-Removing a flag or command breaks scripts, because the parser rejects unknown input. Deprecate it first:
-
-1. Set `deprecated: '<what to do instead>.'` on the flag in `args`, or on the command's `metadata`. Only optional flags without a default can be deprecated.
-2. Leave the warning to the parser: it prints `[WARN] --<flag> is deprecated. <guidance>` on stderr (a `deprecated` JSON warning in JSON mode), then runs the command as usual. Help, completion, and generated docs omit deprecated items.
-3. Run `bun run generate:commands` and note the deprecation in `CHANGELOG.md`.
-4. Remove the item in the next major version (`grep -rn 'deprecated:' src`).
+Step-by-step recipes for new commands, management operations, error contract changes, deprecations, and refactors live in [`cli-mode`](../.agents/skills/cli-mode/SKILL.md).
 
 ## Testing guide
 
@@ -176,7 +167,7 @@ Which tests to run for each kind of change, and how to hand reviewers a command,
 ## Invariants (do not break)
 
 - Exit codes 0–10 stable (`errors.ts`)
-- `--json`: success stdout, error stderr JSON envelope
+- `--json`: success JSON on stdout; stderr holds one JSON object per line (warnings, then at most one error envelope)
 - Dual-plane configure: one authentication mechanism per flag-based invocation; the interactive wizard may configure both planes in one session
 - HTTP log redaction in tests (`setupHttpLog` / `readHttpLog` in `tests/helpers.ts`)
 - `bin/altertable` launcher unchanged
