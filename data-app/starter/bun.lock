@@ -5,9 +5,9 @@
     "": {
       "name": "data-app-starter",
       "dependencies": {
-        "@altertable/data-app": "0.83.0",
-        "@altertable/data-app-bun": "0.83.0",
-        "@altertable/data-app-react": "0.83.0",
+        "@altertable/data-app": "0.84.0",
+        "@altertable/data-app-bun": "0.84.0",
+        "@altertable/data-app-react": "0.84.0",
         "react": "19.3.1",
         "react-dom": "19.3.1",
       },
@@ -23,13 +23,13 @@
     },
   },
   "packages": {
-    "@altertable/data-app": ["@altertable/data-app@0.83.0", "", { "dependencies": { "@internationalized/date": "3.12.4", "chrono-node": "2.10.3" } }, "sha512-9uHOXLk6Z8mtIfaWrANK+2aGMPi6G4H2F1K6NVEFHkN9tE9KjqEj9sABnDFVkFD1nYHj0W7OlxgoadEQSQ0yqQ=="],
+    "@altertable/data-app": ["@altertable/data-app@0.84.0", "", { "dependencies": { "@internationalized/date": "3.12.4", "chrono-node": "2.10.3" } }, "sha512-zw3SAhIgu+33snJILSpsGehOWHJeLPZaZdOg3tNksSWx1ti4bsgMvjavr7Y+VxryqmRCicwGisyA+pi6sxqyGw=="],
 
-    "@altertable/data-app-bun": ["@altertable/data-app-bun@0.83.0", "", { "dependencies": { "@altertable/data-app": "0.83.0", "@altertable/data-app-manifest": "0.83.0", "@altertable/lakehouse": "0.4.1", "get-tsconfig": "4.14.3" }, "bin": { "data-app-preview": "bin/preview.js" } }, "sha512-S2LBMweT9fR+9qR7JFp6rXCRa2PRZ4Nq4dv20oMHo12j6xQIz4nTY1Jz2kXWAsgDZCDLUrgQOBkytf1MTCjFEg=="],
+    "@altertable/data-app-bun": ["@altertable/data-app-bun@0.84.0", "", { "dependencies": { "@altertable/data-app": "0.84.0", "@altertable/data-app-manifest": "0.84.0", "@altertable/lakehouse": "0.4.1", "get-tsconfig": "4.14.3" }, "bin": { "data-app-preview": "bin/preview.js" } }, "sha512-9mjfWy9M4DW4h8xNWkJjko/ZivgvatcW1GQyejGJiZlb578/GsNfWniglEQ81qMAgikQzaDQTsuyKKe+u5dbSQ=="],
 
-    "@altertable/data-app-manifest": ["@altertable/data-app-manifest@0.83.0", "", { "dependencies": { "typescript": "5.9.3" } }, "sha512-ECvZjwbt5kC1Pe4KkESRaxk8rNNgx+Eu9CFOg8O4IInKflf3/HiEDYsiG6bLXypXW1AJq98l95A+PgbWnGjNgQ=="],
+    "@altertable/data-app-manifest": ["@altertable/data-app-manifest@0.84.0", "", { "dependencies": { "typescript": "5.9.3" } }, "sha512-5AQRca0A4BrHOxG+kWUqeYTQcuWzCOEPgsCmTqaTk9HCFI7ptSqQNs+txTaRdJmuRHlR2py4yK+ZVzfxewD1xg=="],
 
-    "@altertable/data-app-react": ["@altertable/data-app-react@0.83.0", "", { "dependencies": { "@altertable/data-app": "0.83.0", "@floating-ui/react": "0.27.20", "@internationalized/date": "3.12.4", "@tanstack/react-query": "5.107.1", "fflate": "0.8.3", "fuzzysort": "4.0.2", "html-to-image": "1.11.13", "lucide-react": "1.73.0", "react-aria-components": "1.22.1", "recharts": "3.10.1" }, "peerDependencies": { "react": ">=19.2.0", "react-dom": ">=19.2.0" } }, "sha512-h28C46CGIjljOYkINYB2yVKIfxkHUIZzmnPgIvUkxPvPNcwJAEtoNEOi7ybCJyFlW6kR5sZbkM05YrHSRDi2wA=="],
+    "@altertable/data-app-react": ["@altertable/data-app-react@0.84.0", "", { "dependencies": { "@altertable/data-app": "0.84.0", "@floating-ui/react": "0.27.20", "@internationalized/date": "3.12.4", "@tanstack/react-query": "5.107.1", "fflate": "0.8.3", "fuzzysort": "4.0.2", "html-to-image": "1.11.13", "lucide-react": "1.73.0", "react-aria-components": "1.22.1", "recharts": "3.10.1" }, "peerDependencies": { "react": ">=19.2.0", "react-dom": ">=19.2.0" } }, "sha512-A/jS23IYq3qgV1rZk22zMNeKJv6yhjHPp4uE2SA30zKmnQ4B9qMrc3cQ0rMhJY5EmRFO+3leNEuMTjhkDunXMg=="],
 
     "@altertable/lakehouse": ["@altertable/lakehouse@0.4.1", "", {}, "sha512-m7d15cWt+WUGW7lVw2KYGD+Se8MzO25G7SWSuFd+OasBxWmOJNa2IrgvOHGVEbnZ+kexTUy9NjAGQ69sG4V91w=="],
 
