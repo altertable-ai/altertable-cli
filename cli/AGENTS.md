@@ -68,6 +68,7 @@ bun test "$PWD"/tests/integration.e2e.ts
 
 - Stable exit codes in `src/lib/errors.ts` — do not renumber
 - `--json` errors go to stderr; success JSON to stdout
+- Write warnings with `writeCliWarning` (`src/lib/warnings.ts`) and a stable `code`, never with `writeHuman` or `console.error`; JSON mode needs one JSON object per stderr line
 - Use `CliError` / `ConfigurationError` for user-facing validation
 
 ## Secrets and config in tests
@@ -158,6 +159,15 @@ metadata; do not inspect or rewrite raw argv in parent handlers.
 ## Playbooks
 
 Step-by-step recipes for new commands, management operations, error contract changes, and refactors live in [`cli-mode`](../.agents/skills/cli-mode/SKILL.md).
+
+### Recipe D — Deprecate a flag or command
+
+Removing a flag or command breaks scripts, because the parser rejects unknown input. Deprecate it first:
+
+1. Set `deprecated: '<what to do instead>.'` on the flag in `args`, or on the command's `metadata`. Only optional flags without a default can be deprecated.
+2. Leave the warning to the parser: it prints `[WARN] --<flag> is deprecated. <guidance>` on stderr (a `deprecated` JSON warning in JSON mode), then runs the command as usual. Help, completion, and generated docs omit deprecated items.
+3. Run `bun run generate:commands` and note the deprecation in `CHANGELOG.md`.
+4. Remove the item in the next major version (`grep -rn 'deprecated:' src`).
 
 ## Testing guide
 

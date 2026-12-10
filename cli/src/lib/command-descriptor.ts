@@ -74,7 +74,7 @@ function normalizeCommandMetadata(
     description: metadata?.description ?? '',
     aliases: asStringArray(metadata?.alias),
     examples: asStringArray(metadata?.examples),
-    hidden: metadata?.hidden === true,
+    hidden: metadata?.hidden === true || metadata?.deprecated !== undefined,
     ...(metadata?.commandGroup ? { commandGroup: metadata.commandGroup } : {}),
     invocations: metadata?.invocations ? [...metadata.invocations] : [],
   };
@@ -135,9 +135,10 @@ async function resolveCommandArguments(
   const commandArguments = (await resolveCommandValue(
     command.args ?? {}
   )) as CommandArguments;
-  return Object.entries(commandArguments).map(([name, argument]) =>
-    normalizeCommandArgument(name, argument)
-  );
+  // Deprecated flags are only parsed and warned about; no surface documents them.
+  return Object.entries(commandArguments)
+    .filter(([, argument]) => argument.deprecated === undefined)
+    .map(([name, argument]) => normalizeCommandArgument(name, argument));
 }
 
 async function resolveSubcommands(

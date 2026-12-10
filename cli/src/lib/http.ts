@@ -14,7 +14,7 @@ import {
   MAX_RETRY_ATTEMPTS,
   shouldRetryHttpRequest,
 } from '@/lib/http-retry.ts';
-import { logDebug, logWarn } from '@/lib/log.ts';
+import { logDebug } from '@/lib/log.ts';
 import {
   redactResponseBodyForDebug,
   redactSensitiveJsonString,
@@ -26,6 +26,7 @@ import {
   DEFAULT_READ_TIMEOUT_MS,
   STREAM_READ_TIMEOUT_MS,
 } from '@/lib/transport-defaults.ts';
+import { writeCliWarning } from '@/lib/warnings.ts';
 import { USER_AGENT } from '@/version.ts';
 
 export type HttpSendOptions = {
@@ -126,9 +127,11 @@ function warnInsecureTlsOnce(): void {
     return;
   }
   insecureTlsWarned = true;
-  logWarn(
-    'TLS certificate verification is disabled (--ignore-ssl-errors); connections are not protected against interception.'
-  );
+  writeCliWarning({
+    code: 'insecure_tls',
+    message:
+      'TLS certificate verification is disabled (--ignore-ssl-errors); connections are not protected against interception.',
+  });
 }
 
 /**

@@ -1844,7 +1844,7 @@
               "command": "altertable query cancel",
               "description": "Cancel a running query.",
               "usage": [
-                "altertable query cancel [options] <QUERY-ID>"
+                "altertable query cancel <QUERY-ID>"
               ],
               "aliases": [],
               "arguments": [
@@ -1860,18 +1860,7 @@
                   "positionalCompletion": "freeform"
                 }
               ],
-              "options": [
-                {
-                  "name": "session-id",
-                  "aliases": [],
-                  "type": "string",
-                  "description": "Deprecated and ignored: queries are cancelled by id alone",
-                  "required": false,
-                  "repeatable": false,
-                  "scope": "command",
-                  "values": []
-                }
-              ],
+              "options": [],
               "examples": [],
               "subcommands": []
             }

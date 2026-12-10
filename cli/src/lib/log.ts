@@ -5,7 +5,3 @@ export function logDebug(message: string): void {
     console.error(`[DEBUG] ${message}`);
   }
 }
-
-export function logWarn(message: string): void {
-  console.error(`[WARN] ${message}`);
-}

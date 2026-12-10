@@ -1022,7 +1022,7 @@ Cancel a running query.
 **Usage**
 
 ```bash
-altertable query cancel [options] <QUERY-ID>
+altertable query cancel <QUERY-ID>
 ```
 
 **Arguments**
@@ -1030,12 +1030,6 @@ altertable query cancel [options] <QUERY-ID>
 | Argument | Description |
 | --- | --- |
 | `<QUERY-ID>` | Query id to cancel Required. |
-
-**Options**
-
-| Option | Description |
-| --- | --- |
-| `--session-id <SESSION-ID>` | Deprecated and ignored: queries are cancelled by id alone |
 
 ### `altertable schema`
 

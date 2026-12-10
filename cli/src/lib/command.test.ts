@@ -299,4 +299,80 @@ describe('command composition', () => {
       )
     ).rejects.toThrow('Unexpected argument: extra.');
   });
+
+  test('warns on stderr for each deprecated command and flag passed', async () => {
+    const runtime = createCliRuntime({
+      debug: false,
+      json: false,
+      agent: false,
+    });
+    const stderr: string[] = [];
+    runtime.output.writeStderr = line => stderr.push(line);
+    const received: Array<Record<string, unknown>> = [];
+    const leaf = defineCommand({
+      metadata: { name: 'leaf', deprecated: 'Use altertable other.' },
+      args: {
+        legacy: { type: 'string', alias: 'l', deprecated: 'Drop it.' },
+        current: { type: 'boolean' },
+      },
+      run({ args }) {
+        received.push(args);
+      },
+    });
+    const root = defineCommand({
+      metadata: { name: 'altertable' },
+      args: { old: { type: 'boolean', deprecated: 'It has no effect.' } },
+      subcommands: { group: defineCommand({ subcommands: { leaf } }) },
+    });
+
+    await runWithCliRuntime(runtime, () =>
+      executeCommand(root, ['group', 'leaf', '-l', 'x', '--current', '--old'])
+    );
+
+    expect(stderr).toEqual([
+      '[WARN] altertable group leaf is deprecated. Use altertable other.',
+      '[WARN] --legacy is deprecated. Drop it.',
+      '[WARN] --old is deprecated. It has no effect.',
+    ]);
+    expect(received).toEqual([{ legacy: 'x', current: true, old: true }]);
+
+    stderr.length = 0;
+    await runWithCliRuntime(runtime, () =>
+      executeCommand(root, ['group', 'leaf', '--current'])
+    );
+    expect(stderr).toEqual([
+      '[WARN] altertable group leaf is deprecated. Use altertable other.',
+    ]);
+
+    stderr.length = 0;
+    runtime.output.json = true;
+    await runWithCliRuntime(runtime, () =>
+      executeCommand(root, ['group', 'leaf', '--legacy', 'x'])
+    );
+    expect(stderr.map(line => JSON.parse(line))).toEqual([
+      {
+        warning: true,
+        code: 'deprecated',
+        message: 'altertable group leaf is deprecated. Use altertable other.',
+      },
+      {
+        warning: true,
+        code: 'deprecated',
+        message: '--legacy is deprecated. Drop it.',
+      },
+    ]);
+  });
+
+  test('only lets optional flags be deprecated', () => {
+    defineCommand({
+      args: {
+        // @ts-expect-error a required flag cannot be deprecated
+        required: { type: 'string', required: true, deprecated: 'x' },
+        // @ts-expect-error a flag with a default cannot be deprecated
+        defaulted: { type: 'string', default: 'a', deprecated: 'x' },
+        // @ts-expect-error a positional cannot be deprecated
+        operand: { type: 'positional', deprecated: 'x' },
+      },
+    });
+  });
 });
