@@ -1,6 +1,6 @@
 import { resolveApiHttp } from '@/commands/api/lib/http.ts';
-import { optionalStringArg } from '@/lib/args.ts';
-import { defineArguments } from '@/lib/command.ts';
+import { nonEmptyString } from '@/lib/args.ts';
+import { defineArguments, type ParsedCommandArguments } from '@/lib/command.ts';
 
 export const API_HTTP_BASE_ARGS = defineArguments({
   method: {
@@ -43,25 +43,16 @@ export const API_HTTP_BASE_ARGS = defineArguments({
 });
 
 export function resolveApiCommandRequest(
-  args: Record<string, unknown>,
+  args: ParsedCommandArguments<typeof API_HTTP_BASE_ARGS>,
   method?: string
 ) {
-  const rawFields = repeatableStringArg(args['raw-field']);
-  const typedFields = repeatableStringArg(args.field);
   return resolveApiHttp({
-    method: optionalStringArg(args, 'method') ?? method,
-    endpoint: optionalStringArg(args, 'endpoint'),
-    input: optionalStringArg(args, 'input'),
-    rawFields,
-    typedFields,
-    env: optionalStringArg(args, 'env'),
-    format: optionalStringArg(args, 'format'),
+    method: args.method ?? method,
+    endpoint: nonEmptyString(args.endpoint),
+    input: nonEmptyString(args.input),
+    rawFields: args['raw-field'],
+    typedFields: args.field,
+    env: nonEmptyString(args.env),
+    format: args.format,
   });
-}
-
-function repeatableStringArg(value: unknown): string[] | undefined {
-  if (Array.isArray(value) && value.every(entry => typeof entry === 'string')) {
-    return value;
-  }
-  return undefined;
 }

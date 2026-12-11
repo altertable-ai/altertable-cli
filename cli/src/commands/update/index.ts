@@ -1,6 +1,9 @@
-import { asCliArgString } from '@/lib/cli-args.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
-import { defineCommand } from '@/lib/command.ts';
+import {
+  defineArguments,
+  defineCommand,
+  type ParsedCommandArguments,
+} from '@/lib/command.ts';
 import { CliError } from '@/lib/errors.ts';
 import type { OutputSink } from '@/lib/runtime.ts';
 import {
@@ -20,6 +23,22 @@ import { span } from '@/ui/document.ts';
 import { renderDisplayText } from '@/ui/terminal/styles.ts';
 import { VERSION } from '@/version.ts';
 
+const updateArgs = defineArguments({
+  version: {
+    type: 'positional',
+    description: 'Specific version to install (default: latest).',
+    required: false,
+  },
+  check: {
+    type: 'boolean',
+    description: 'Check for an update without installing it.',
+  },
+  force: {
+    type: 'boolean',
+    description: 'Reinstall or downgrade to the selected release.',
+  },
+});
+
 export const updateCommand = defineCommand({
   metadata: {
     name: 'update',
@@ -32,32 +51,13 @@ export const updateCommand = defineCommand({
       'altertable update 1.2.0 --force',
     ],
   },
-  args: {
-    version: {
-      type: 'positional',
-      description: 'Specific version to install (default: latest).',
-      required: false,
-    },
-    check: {
-      type: 'boolean',
-      description: 'Check for an update without installing it.',
-    },
-    force: {
-      type: 'boolean',
-      description: 'Reinstall or downgrade to the selected release.',
-    },
-  },
+  args: updateArgs,
   async run({ args, sink }) {
-    await executeUpdateCommand(args as UpdateCommandArgs, sink);
+    await executeUpdateCommand(args, sink);
   },
 });
 
-export type UpdateCommandArgs = {
-  version?: string;
-  check?: boolean;
-  force?: boolean;
-};
-
+export type UpdateCommandArgs = ParsedCommandArguments<typeof updateArgs>;
 export type UpdateCommandDependencies = {
   checkForUpdate: typeof checkForUpdate;
   installCliUpdate: typeof installCliUpdate;
@@ -89,7 +89,7 @@ function buildTargetResult(targetVersion: string): UpdateCheckResult {
 
 async function writeUpdateCheck(
   result: UpdateCheckResult,
-  targetVersion: string,
+  targetVersion: string | undefined,
   sink: OutputSink
 ): Promise<void> {
   await writeCommandOutput(
@@ -107,7 +107,7 @@ export async function executeUpdateCommand(
   sink: OutputSink,
   dependencies: UpdateCommandDependencies = DEFAULT_DEPENDENCIES
 ): Promise<void> {
-  const targetVersion = asCliArgString(args.version);
+  const targetVersion = args.version || undefined;
   const result = targetVersion
     ? buildTargetResult(targetVersion)
     : await dependencies.checkForUpdate();

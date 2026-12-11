@@ -80,14 +80,52 @@ export type CommandMetadata = {
   invocations?: readonly CommandInvocationKind[];
 };
 
-type ParsedArgumentValue = string | boolean | string[] | undefined;
+/** The value the parser stores for an argument once it is present. */
+type ParsedArgumentValue<A extends CommandArgument> = A extends {
+  type: 'boolean';
+}
+  ? boolean
+  : A extends { repeatable: true }
+    ? string[]
+    : A extends { type: 'enum'; options: readonly (infer Option)[] }
+      ? Option
+      : string;
+
+/**
+ * Whether the parser guarantees a value before the handler runs: a default
+ * fills it, or the parser rejects the invocation without it. Mirrors
+ * `applyDefaultsAndValidate` in `command-parser.ts`.
+ */
+type IsArgumentGuaranteed<A extends CommandArgument> = A extends {
+  default: NonNullable<unknown>;
+}
+  ? true
+  : A extends { directRequired: boolean }
+    ? A['directRequired']
+    : A extends { type: 'positional' }
+      ? A extends { required: false }
+        ? false
+        : true
+      : A extends { required: true }
+        ? true
+        : false;
+
+/**
+ * Arguments as the handler receives them, typed from the command's own
+ * declaration: reading an undeclared argument is a type error, and an
+ * argument the parser does not guarantee is optional.
+ */
 export type ParsedCommandArguments<
   T extends CommandArguments = CommandArguments,
 > = {
-  [K in keyof T]: T[K] extends { type: 'boolean' }
-    ? boolean | undefined
-    : ParsedArgumentValue;
-} & Record<string, ParsedArgumentValue>;
+  [
+    K in keyof T as IsArgumentGuaranteed<T[K]> extends true ? K : never
+  ]: ParsedArgumentValue<T[K]>;
+} & {
+  [
+    K in keyof T as IsArgumentGuaranteed<T[K]> extends true ? never : K
+  ]?: ParsedArgumentValue<T[K]>;
+};
 
 export type CommandRunContext<T extends CommandArguments = CommandArguments> = {
   args: ParsedCommandArguments<T>;

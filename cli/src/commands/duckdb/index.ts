@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 
-import { optionalStringArg } from '@/lib/args.ts';
+import { nonEmptyString } from '@/lib/args.ts';
 import {
   getLakehouseCredentialPair,
   requireManagementPlane,
@@ -33,7 +33,7 @@ export const duckdbCommand = defineCommand({
     },
   },
   run: ({ args, execution }) =>
-    runDuckdb({ catalog: optionalStringArg(args, 'catalog') }, execution),
+    runDuckdb({ catalog: nonEmptyString(args.catalog) }, execution),
 });
 
 function escapeSql(value: string): string {

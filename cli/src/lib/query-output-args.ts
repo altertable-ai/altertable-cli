@@ -1,25 +1,19 @@
-import { asCliArgString } from '@/lib/cli-args.ts';
-import { defineArguments } from '@/lib/command.ts';
+import { defineArguments, type ParsedCommandArguments } from '@/lib/command.ts';
 import {
   MIN_QUERY_MAX_COLUMN_WIDTH,
   parseQueryMaxColumnWidth,
 } from '@/lib/config.ts';
 import { CliError } from '@/lib/errors.ts';
-import {
-  resolvePagerOptions,
-  type PagerMode,
-  type PagerOptions,
-} from '@/lib/pager.ts';
+import { resolvePagerOptions, type PagerOptions } from '@/lib/pager.ts';
 import {
   defaultDisplayOptions,
   type QueryDisplayOptions,
 } from '@/lib/query-format.ts';
-import {
-  parseQueryResultFormat,
-  type LakehouseApiQueryFormat,
-  type QueryOutputOptions,
+import type {
+  LakehouseApiQueryFormat,
+  QueryOutputOptions,
 } from '@/lib/query-output.ts';
-import { isQueryLayout, QUERY_LAYOUT_OPTIONS } from '@/ui/layouts/query.ts';
+import { QUERY_LAYOUT_OPTIONS } from '@/ui/layouts/query.ts';
 
 const PRESENTATION_RESULT_FORMAT_OPTIONS = ['csv', 'markdown'] as const;
 const QUERY_RESULT_FORMAT_OPTIONS = [
@@ -29,7 +23,6 @@ const QUERY_RESULT_FORMAT_OPTIONS = [
   'markdown',
 ] as const;
 const PAGER_MODE_OPTIONS = ['auto', 'always', 'never'] as const;
-const PAGER_MODES = new Set<PagerMode>(PAGER_MODE_OPTIONS);
 const AGENT_INCOMPATIBLE_QUERY_FLAGS = [
   'layout',
   'pager',
@@ -84,6 +77,18 @@ export const queryPagerArgs = defineArguments({
   },
 });
 
+/**
+ * Output flags a query-like command may declare. Every set is optional, so
+ * `schema` can declare formats and a pager without display flags.
+ */
+type QueryOutputArgs = Partial<
+  ParsedCommandArguments<
+    typeof queryApiResultFormatArgs &
+      typeof queryDisplayArgs &
+      typeof queryPagerArgs
+  >
+>;
+
 type QueryOutputContext = {
   agent: boolean;
   explicitOptions: ReadonlySet<string>;
@@ -118,20 +123,14 @@ export function validateApiNativeFormatFlags(
   }
 }
 
-function parseQueryLayout(layout: string): QueryDisplayOptions['layout'] {
-  if (!isQueryLayout(layout))
-    throw new CliError('--layout must be auto, table, or line.');
-  return layout;
-}
-
 function parseDisplayOptions(
-  args: Record<string, unknown>,
+  args: QueryOutputArgs,
   explicitOptions: ReadonlySet<string>
 ): QueryDisplayOptions {
   const defaults = defaultDisplayOptions();
   let maxColumnWidth = defaults.maxColumnWidth;
   if (explicitOptions.has('max-width')) {
-    const width = parseQueryMaxColumnWidth(asCliArgString(args['max-width']));
+    const width = parseQueryMaxColumnWidth(args['max-width'] ?? '');
     if (width === undefined) {
       throw new CliError(
         `--max-width must be an integer >= ${MIN_QUERY_MAX_COLUMN_WIDTH}.`
@@ -140,8 +139,7 @@ function parseDisplayOptions(
     maxColumnWidth = width;
   }
 
-  const columnsText =
-    typeof args.columns === 'string' ? args.columns.trim() : '';
+  const columnsText = args.columns?.trim() ?? '';
   const columns = columnsText
     ? columnsText
         .split(',')
@@ -151,40 +149,28 @@ function parseDisplayOptions(
 
   return {
     ...defaults,
-    layout:
-      args.layout === undefined
-        ? defaults.layout
-        : parseQueryLayout(asCliArgString(args.layout)),
+    layout: args.layout ?? defaults.layout,
     maxColumnWidth,
     columns,
   };
 }
 
 function parsePagerOptions(
-  args: Record<string, unknown>,
+  args: QueryOutputArgs,
   { agent, explicitOptions }: QueryOutputContext
 ): PagerOptions {
   if (agent) return { mode: 'never' };
   if (!explicitOptions.has('pager')) return resolvePagerOptions();
-
-  const pager = asCliArgString(args.pager);
-  if (!PAGER_MODES.has(pager as PagerMode)) {
-    throw new CliError('--pager must be auto, always, or never.');
-  }
-  return resolvePagerOptions(pager as PagerMode);
+  return resolvePagerOptions(args.pager);
 }
 
 export function parseQueryOutputOptions(
-  args: Record<string, unknown>,
+  args: QueryOutputArgs,
   options: QueryOutputContext
 ): QueryOutputOptions {
   validateAgentQueryFlags(options);
-  const format = parseQueryResultFormat(
-    args.format === undefined ? 'human' : asCliArgString(args.format)
-  );
-
   return {
-    format,
+    format: args.format ?? 'human',
     displayOptions: parseDisplayOptions(args, options.explicitOptions),
     pagerOptions: parsePagerOptions(args, options),
   };

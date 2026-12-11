@@ -1,5 +1,5 @@
 import { upsertArgs } from '@/commands/upsert/lib/args.ts';
-import { optionalStringArg, stringArg } from '@/lib/args.ts';
+import { nonEmptyString } from '@/lib/args.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { sendHttp } from '@/lib/http-request.ts';
@@ -21,17 +21,17 @@ export const upsertCommand = defineCommand({
   },
   args: upsertArgs,
   async run({ args, execution, sink }) {
-    const filePath = stringArg(args, 'file');
+    const filePath = args.file;
     const fileSizeBytes = getFileSizeBytes(filePath);
-    const target = parseLakehouseTarget(stringArg(args, 'to'));
+    const target = parseLakehouseTarget(args.to);
 
     const scope = createLakehouseUpsertRequest({
       ...target,
-      primaryKey: stringArg(args, 'key'),
+      primaryKey: args.key,
       filePath,
       fileSizeBytes,
       contentType: parseLakehouseFileContentType(
-        optionalStringArg(args, 'format'),
+        nonEmptyString(args.format),
         filePath
       ),
     });

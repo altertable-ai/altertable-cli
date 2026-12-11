@@ -1,6 +1,5 @@
 import { readFile } from 'node:fs/promises';
 
-import { stringArg, type ParsedArgsRecord } from '@/lib/args.ts';
 import { CliError, EXIT_VALIDATION } from '@/lib/errors.ts';
 import type { HttpRequest } from '@/lib/http-request.ts';
 
@@ -40,8 +39,7 @@ export async function readRequiredFile(
   }
 }
 
-export function dataAppSlugArg(args: ParsedArgsRecord): string {
-  const slug = stringArg(args, 'slug');
+export function dataAppSlug(slug: string): string {
   if (!slug || slug === '.' || slug === '..' || /[/\\?#]/.test(slug)) {
     throw new CliError('Provide a data app slug, e.g. APP-1.');
   }
@@ -58,10 +56,7 @@ export function buildDataAppHttpRequest(
     plane: 'management',
     method,
     endpoint: `/environments/${env}${path}`,
-    ...(body !== undefined && {
-      body: JSON.stringify(body),
-      contentType: 'application/json',
-    }),
+    ...(body !== undefined && { json: body }),
   };
 }
 

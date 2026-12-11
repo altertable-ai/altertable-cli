@@ -9,7 +9,7 @@ import {
 import { buildCompletionSpec } from '@/commands/completion/lib/spec.ts';
 import type { Command } from '@/lib/command.ts';
 import { readEnv } from '@/lib/env.ts';
-import { CliError } from '@/lib/errors.ts';
+import { CliError, isErrnoError } from '@/lib/errors.ts';
 import { homeDir, configHome, dataHome } from '@/lib/user-directories.ts';
 import {
   document,
@@ -130,12 +130,7 @@ async function readOptionalFile(path: string): Promise<string> {
   try {
     return await readFile(path, 'utf8');
   } catch (error) {
-    if (
-      error &&
-      typeof error === 'object' &&
-      'code' in error &&
-      error.code === 'ENOENT'
-    ) {
+    if (isErrnoError(error, 'ENOENT')) {
       return '';
     }
     throw error;

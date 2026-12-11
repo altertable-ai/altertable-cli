@@ -47,7 +47,8 @@ export function parseWhoamiResponse(body: string): WhoamiResponse {
     validPrincipal &&
     validOrganization &&
     hasRequiredString(data, 'authentication_scope') &&
-    hasOptionalString(data, 'environment_slug');
+    (data.environment_slug === null ||
+      hasOptionalString(data, 'environment_slug'));
 
   if (!validResponse) {
     throw new ParseError('Management identity response has an invalid shape.', {

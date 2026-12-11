@@ -1,6 +1,5 @@
 import { schemaArgs } from '@/commands/schema/lib/args.ts';
 import { buildSchemaTreeView } from '@/commands/schema/lib/views.ts';
-import { stringArg } from '@/lib/args.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { executeLakehouseQuery } from '@/lib/lakehouse/query.ts';
 import { writePagedOutput } from '@/lib/pager.ts';
@@ -20,7 +19,7 @@ export const schemaCommand = defineCommand({
   },
   args: schemaArgs,
   async run({ args, explicitOptions, execution, sink }) {
-    const catalog = stringArg(args, 'catalog');
+    const catalog = args.catalog;
     const output = parseQueryOutputOptions(args, {
       agent: execution.cli.agent,
       explicitOptions,

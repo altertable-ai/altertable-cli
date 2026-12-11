@@ -20,28 +20,11 @@ export type QueryResultFormat =
   | 'markdown';
 
 const API_NATIVE_QUERY_FORMATS = new Set<string>(['csv', 'jsonl', 'parquet']);
-const QUERY_RESULT_FORMATS = new Set<QueryResultFormat>([
-  'human',
-  'json',
-  'csv',
-  'jsonl',
-  'parquet',
-  'markdown',
-]);
 
 export function isApiNativeQueryFormat(
   format: QueryResultFormat
 ): format is LakehouseApiQueryFormat {
   return API_NATIVE_QUERY_FORMATS.has(format);
-}
-
-export function parseQueryResultFormat(format: string): QueryResultFormat {
-  if (!QUERY_RESULT_FORMATS.has(format as QueryResultFormat)) {
-    throw new CliError(
-      `Unsupported format: ${format}. Use csv, jsonl, parquet, or markdown.`
-    );
-  }
-  return format as QueryResultFormat;
 }
 
 export function csvEscapeCell(value: unknown): string {

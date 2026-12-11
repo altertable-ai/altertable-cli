@@ -4,7 +4,6 @@ import {
   SUPPORTED_SHELLS,
   type GetRootCommand,
 } from '@/commands/completion/lib/completion.ts';
-import { stringArg } from '@/lib/args.ts';
 import { defineCommand, type Command } from '@/lib/command.ts';
 
 export function createGenerateCommand(getRootCommand: GetRootCommand): Command {
@@ -26,7 +25,7 @@ export function createGenerateCommand(getRootCommand: GetRootCommand): Command {
       },
     },
     async run({ args, sink }) {
-      const shell = resolveShell(stringArg(args, 'shell'));
+      const shell = resolveShell(args.shell);
       sink.writeRaw(await formatCompletionScript(shell, getRootCommand()));
     },
   });

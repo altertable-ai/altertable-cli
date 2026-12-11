@@ -8,7 +8,7 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { ConfigurationError } from '@/lib/errors.ts';
+import { ConfigurationError, isErrnoError } from '@/lib/errors.ts';
 import { configDir } from '@/lib/user-directories.ts';
 
 export { configDir } from '@/lib/user-directories.ts';
@@ -17,15 +17,6 @@ function tempSiblingPath(filePath: string): string {
   return join(
     dirname(filePath),
     `.altertable-kv-${randomBytes(8).toString('hex')}`
-  );
-}
-
-function isFileNotFound(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error as { code?: unknown }).code === 'ENOENT'
   );
 }
 
@@ -51,7 +42,7 @@ function readConfigFileIfPresent(filePath: string): string | undefined {
   try {
     return readFileSync(filePath, 'utf8');
   } catch (error) {
-    if (isFileNotFound(error)) {
+    if (isErrnoError(error, 'ENOENT')) {
       return undefined;
     }
     throw configFileError('read', filePath, error);

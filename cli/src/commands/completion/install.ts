@@ -6,7 +6,7 @@ import {
   SUPPORTED_SHELLS,
   type GetRootCommand,
 } from '@/commands/completion/lib/completion.ts';
-import { optionalStringArg } from '@/lib/args.ts';
+import { nonEmptyString } from '@/lib/args.ts';
 import { defineCommand, type Command } from '@/lib/command.ts';
 
 export function createInstallCommand(getRootCommand: GetRootCommand): Command {
@@ -35,7 +35,7 @@ export function createInstallCommand(getRootCommand: GetRootCommand): Command {
       },
     },
     async run({ args, sink }) {
-      const shell = resolveShell(optionalStringArg(args, 'shell'));
+      const shell = resolveShell(nonEmptyString(args.shell));
       const script = await formatCompletionScript(shell, getRootCommand());
       const result = await installCompletion(shell, script, {
         updateRc: args['no-rc'] !== true,

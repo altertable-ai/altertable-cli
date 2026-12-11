@@ -8,7 +8,6 @@ export function buildCatalogCreateRequest(
     plane: 'management',
     method: 'POST',
     endpoint: `/environments/${env}/databases`,
-    body: JSON.stringify({ name, engine: 'altertable' }),
-    contentType: 'application/json',
+    json: { name, engine: 'altertable' },
   };
 }

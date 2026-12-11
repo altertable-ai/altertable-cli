@@ -3,14 +3,14 @@ import { dirname } from 'node:path';
 
 import {
   buildDataAppHttpRequest,
-  dataAppSlugArg,
+  dataAppSlug,
   type PublishedDataApp,
 } from '@/commands/app/lib/remote.ts';
-import { booleanArg, optionalStringArg } from '@/lib/args.ts';
+import { nonEmptyString } from '@/lib/args.ts';
 import { requireManagementPlane } from '@/lib/auth.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
-import { CliError, HttpError } from '@/lib/errors.ts';
+import { CliError, HttpError, isErrnoError } from '@/lib/errors.ts';
 import type { ExecutionContext } from '@/lib/execution-context.ts';
 import { sendHttp } from '@/lib/http-request.ts';
 import { parseApiJson } from '@/lib/parse-api-json.ts';
@@ -48,8 +48,8 @@ export const appPullCommand = defineCommand({
     const env = requireManagementPlane(execution.profile, {
       requirement: 'Pulling a data app requires the management API',
     });
-    const slug = dataAppSlugArg(args);
-    const file = optionalStringArg(args, 'file') ?? 'index.tsx';
+    const slug = dataAppSlug(args.slug);
+    const file = nonEmptyString(args.file) ?? 'index.tsx';
     const dataApp = await fetchDataApp(env, slug, execution);
     if (typeof dataApp.index_tsx !== 'string') {
       throw new CliError(`The API returned no source for data app ${slug}.`);
@@ -59,7 +59,7 @@ export const appPullCommand = defineCommand({
       sink.writeRaw(dataApp.index_tsx);
       return;
     }
-    await writeSource(file, dataApp.index_tsx, booleanArg(args, 'force'));
+    await writeSource(file, dataApp.index_tsx, args.force ?? false);
     const nextSteps = [
       `Preview: altertable app dev --file ${file}`,
       `Publish: altertable app update ${slug} --file ${file}`,
@@ -120,7 +120,7 @@ async function writeSource(
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, source, { flag: overwrite ? 'w' : 'wx' });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+    if (isErrnoError(error, 'EEXIST')) {
       throw new CliError(
         `${file} already exists. Pass --force to overwrite it, or --file to write elsewhere.`,
         { cause: error }

@@ -1,5 +1,4 @@
 import { getCliContext } from '@/context.ts';
-import { asCliArgString } from '@/lib/cli-args.ts';
 import { CliError, ConfigurationError } from '@/lib/errors.ts';
 import type { ConfigureAuthPlane } from '@/lib/profile-status.ts';
 import {
@@ -13,15 +12,17 @@ import { listProfiles } from '@/lib/profile/model.ts';
 import { profileSwitchOption } from '@/lib/profile/views.ts';
 import { defaultPrompts, type Prompts } from '@/ui/prompts.ts';
 
-export function requireProfileName(name: unknown): string {
-  const trimmed = asCliArgString(name).trim();
+export function requireProfileName(name: string): string {
+  const trimmed = name.trim();
   if (trimmed === '') throw new CliError('A profile name is required.');
   return trimmed;
 }
 
-export function optionalArg(value: unknown): string | undefined {
-  const stringValue = asCliArgString(value).trim();
-  return stringValue || undefined;
+/** A trimmed profile name, or undefined when it is missing or blank. */
+export function optionalProfileName(
+  name: string | undefined
+): string | undefined {
+  return name?.trim() || undefined;
 }
 
 export function existingProfileName(name: string): string {
@@ -41,15 +42,12 @@ export function requireStoredProfileForExport(name: string): string {
   return existingProfileName(name);
 }
 
-export function profileNameArgOrActive(args: Record<string, unknown>): string {
-  return args.name
-    ? requireProfileName(args.name)
-    : (getCliContext().profile ?? getActiveProfileName());
-}
-
-export function profileShowTargetName(args: Record<string, unknown>): string {
+/** The named profile, else the `--profile` override, else the active one. */
+export function profileNameOrActive(name: string | undefined): string {
   return (
-    optionalArg(args.name) ?? getCliContext().profile ?? getActiveProfileName()
+    optionalProfileName(name) ??
+    getCliContext().profile ??
+    getActiveProfileName()
   );
 }
 

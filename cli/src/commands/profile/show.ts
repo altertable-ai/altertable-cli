@@ -1,6 +1,6 @@
 import {
   existingProfileName,
-  profileShowTargetName,
+  profileNameOrActive,
 } from '@/commands/profile/lib/profile.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
@@ -22,7 +22,7 @@ export const profileShowCommand = defineCommand({
   },
   async run({ args, runtime, sink }) {
     const profile = inspectProfile(
-      existingProfileName(profileShowTargetName(args))
+      existingProfileName(profileNameOrActive(args.name))
     );
     await writeCommandOutput(
       {

@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `altertable doctor` accepts an organization-scoped identity whose `/whoami` response has no environment, instead of reporting an invalid response.
 - Preserve query headers across blank response lines and show distinct values for duplicate SQL column labels. Reject blank SQL and empty output paths before sending the query, and preserve spaces in output filenames.
 - Keep profile diagnostics usable when stored credential expiry dates are malformed or outside the supported date range.
 - Render CSV from `altertable schema` and honor configured query display defaults when no override is supplied. Treat SQL after `--` as an operand and reject non-integer column widths.

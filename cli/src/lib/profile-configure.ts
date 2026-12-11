@@ -1,5 +1,5 @@
 import { getCliContext, isJsonOutput } from '@/context.ts';
-import { defineArguments } from '@/lib/command.ts';
+import { defineArguments, type ParsedCommandArguments } from '@/lib/command.ts';
 import { ConfigurationError, CliError } from '@/lib/errors.ts';
 import {
   configureRunSet,
@@ -203,20 +203,6 @@ export function hasConfigureCredentialFlags(
   );
 }
 
-export type ConfigureCommandArgs = {
-  user?: string;
-  password?: string;
-  'basic-token'?: string;
-  'api-key'?: string;
-  env?: string;
-  'password-stdin'?: boolean;
-  'api-key-stdin'?: boolean;
-  'data-plane-url'?: string;
-  'control-plane-url'?: string;
-  'allow-insecure-http'?: boolean;
-  scope?: string;
-};
-
 /** Credential and endpoint flags owned by `profile configure`. */
 export const configureArgs = defineArguments({
   user: { type: 'string', description: 'Lakehouse username (global)' },
@@ -261,6 +247,8 @@ export const configureArgs = defineArguments({
     description: 'Limit the interactive wizard to one plane (default: both)',
   },
 });
+
+export type ConfigureCommandArgs = ParsedCommandArguments<typeof configureArgs>;
 
 function buildConfigureOptions(args: ConfigureCommandArgs): ConfigureOptions {
   return {

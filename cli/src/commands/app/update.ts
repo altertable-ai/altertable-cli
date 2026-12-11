@@ -1,11 +1,11 @@
 import {
   buildDataAppHttpRequest,
-  dataAppSlugArg,
+  dataAppSlug,
   readRequiredFile,
   type RemoteDataAppPayload,
   type PublishedDataApp,
 } from '@/commands/app/lib/remote.ts';
-import { optionalStringArg } from '@/lib/args.ts';
+import { nonEmptyString } from '@/lib/args.ts';
 import { requireManagementPlane } from '@/lib/auth.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
@@ -45,7 +45,7 @@ export const appUpdateCommand = defineCommand({
     const env = requireManagementPlane(execution.profile, {
       requirement: 'Updating a data app requires the management API',
     });
-    const slug = dataAppSlugArg(args);
+    const slug = dataAppSlug(args.slug);
     const body = await updatePayload(args);
     if (Object.keys(body).length === 0) {
       throw new CliError(
@@ -70,13 +70,15 @@ export const appUpdateCommand = defineCommand({
   },
 });
 
-async function updatePayload(
-  args: Record<string, unknown>
-): Promise<RemoteDataAppPayload> {
+async function updatePayload(args: {
+  title?: string;
+  description?: string;
+  file?: string;
+}): Promise<RemoteDataAppPayload> {
   const body: RemoteDataAppPayload = {};
-  const title = optionalStringArg(args, 'title');
-  const description = optionalStringArg(args, 'description');
-  const file = optionalStringArg(args, 'file');
+  const title = nonEmptyString(args.title);
+  const description = nonEmptyString(args.description);
+  const file = nonEmptyString(args.file);
   if (title !== undefined) body.title = title;
   if (description !== undefined) body.description = description;
   if (file !== undefined)

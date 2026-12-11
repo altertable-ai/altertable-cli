@@ -1,5 +1,4 @@
 import type { CliContext } from '@/context.ts';
-import { asCliArgString } from '@/lib/cli-args.ts';
 import { copyProcessEnv } from '@/lib/env.ts';
 import { parseTimeoutSeconds } from '@/lib/timeout-args.ts';
 
@@ -72,8 +71,8 @@ export function mergeGlobalFlagsFromArgs(
   if (args['no-color'] !== undefined)
     merged.noColor = Boolean(args['no-color']);
 
-  const profile = asCliArgString(args.profile);
-  if (profile.length > 0) merged.profile = profile;
+  if (typeof args.profile === 'string' && args.profile.length > 0)
+    merged.profile = args.profile;
   if (args['connect-timeout'] !== undefined) {
     merged.connectTimeoutMs = parseTimeoutSeconds(
       args['connect-timeout'],

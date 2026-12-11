@@ -1,12 +1,8 @@
-import { optionalArg } from '@/commands/profile/lib/profile.ts';
+import { optionalProfileName } from '@/commands/profile/lib/profile.ts';
 import { getCliContext } from '@/context.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { CliError } from '@/lib/errors.ts';
-import {
-  configureArgs,
-  runProfileConfigure,
-  type ConfigureCommandArgs,
-} from '@/lib/profile-configure.ts';
+import { configureArgs, runProfileConfigure } from '@/lib/profile-configure.ts';
 import { assertNoEnvConfigMode } from '@/lib/profile/model.ts';
 
 export const profileConfigureCommand = defineCommand({
@@ -30,7 +26,7 @@ export const profileConfigureCommand = defineCommand({
   },
   async run({ args, sink }) {
     assertNoEnvConfigMode();
-    const explicitProfile = optionalArg(args.name);
+    const explicitProfile = optionalProfileName(args.name);
     const selectedProfile = getCliContext().profile;
     if (
       explicitProfile &&
@@ -41,10 +37,6 @@ export const profileConfigureCommand = defineCommand({
         `Profile name "${explicitProfile}" does not match global --profile "${selectedProfile}".`
       );
     }
-    await runProfileConfigure(
-      args as ConfigureCommandArgs,
-      sink,
-      explicitProfile ?? selectedProfile
-    );
+    await runProfileConfigure(args, sink, explicitProfile ?? selectedProfile);
   },
 });

@@ -1,7 +1,7 @@
 import {
   configuredVerificationPlanes,
   existingProfileName,
-  profileShowTargetName,
+  profileNameOrActive,
 } from '@/commands/profile/lib/profile.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
@@ -24,7 +24,7 @@ export const profileStatusCommand = defineCommand({
     },
   },
   async run({ args, execution, sink }) {
-    const profileName = existingProfileName(profileShowTargetName(args));
+    const profileName = existingProfileName(profileNameOrActive(args.name));
     const profile = inspectProfile(profileName);
     const verification = await configureVerify(
       configuredVerificationPlanes(profile),

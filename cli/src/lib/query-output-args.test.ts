@@ -39,7 +39,7 @@ describe('parseQueryOutputOptions', () => {
     });
   });
 
-  test('rejects incompatible or invalid presentation settings', () => {
+  test('rejects incompatible or out-of-range presentation settings', () => {
     for (const run of [
       () =>
         parseQueryOutputOptions(
@@ -50,11 +50,6 @@ describe('parseQueryOutputOptions', () => {
         parseQueryOutputOptions(
           { 'max-width': '4' },
           { agent: false, explicitOptions: new Set(['max-width']) }
-        ),
-      () =>
-        parseQueryOutputOptions(
-          { pager: 'sometimes' },
-          { agent: false, explicitOptions: new Set(['pager']) }
         ),
     ]) {
       expect(run).toThrow(CliError);
