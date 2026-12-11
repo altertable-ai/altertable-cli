@@ -65,6 +65,22 @@ If credentials were saved inside a project, sign in again after upgrading and re
 
 - Generate and upgrade local data apps with `@altertable/data-app` 0.68.0, using app declarations and registered SQL parameters.
 
+## [1.18.0](https://github.com/altertable-ai/altertable-cli/compare/v1.17.0...v1.18.0) (2026-12-11)
+
+
+### Features
+
+* **app:** adopt data-app SDK 0.82.1 ([#197](https://github.com/altertable-ai/altertable-cli/issues/197)) ([a202033](https://github.com/altertable-ai/altertable-cli/commit/a20203332c76bacaf2811bbe2a7e7a8c7a8213e6))
+* **app:** adopt data-app SDK 0.83.0 ([#199](https://github.com/altertable-ai/altertable-cli/issues/199)) ([7f705e5](https://github.com/altertable-ai/altertable-cli/commit/7f705e5cd1155ca5ae60e364b20f6eb3c11d583c))
+* **app:** adopt data-app SDK 0.84.0 ([#205](https://github.com/altertable-ai/altertable-cli/issues/205)) ([b213a52](https://github.com/altertable-ai/altertable-cli/commit/b213a520d97b86137052dac49874f8836d88dab7))
+* **cli:** declare deprecations and keep JSON output parseable ([#203](https://github.com/altertable-ai/altertable-cli/issues/203)) ([56b770b](https://github.com/altertable-ai/altertable-cli/commit/56b770b6eb28ba3a1dd25941737147a3707d7a27))
+
+
+### Bug Fixes
+
+* **deps:** patch vulnerable development dependencies ([#200](https://github.com/altertable-ai/altertable-cli/issues/200)) ([67cd6e5](https://github.com/altertable-ai/altertable-cli/commit/67cd6e527459ff1a61f585c346bc8c1dbc526584))
+* **query:** cancel queries by id alone ([#201](https://github.com/altertable-ai/altertable-cli/issues/201)) ([d26ca0f](https://github.com/altertable-ai/altertable-cli/commit/d26ca0f95bfd5da32d40ce566103b44144ef588e))
+
 ## [1.17.0](https://github.com/altertable-ai/altertable-cli/compare/v1.16.0...v1.17.0) (2026-12-01)
 
 
