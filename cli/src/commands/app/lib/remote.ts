@@ -56,10 +56,7 @@ export function buildDataAppHttpRequest(
     plane: 'management',
     method,
     endpoint: `/environments/${env}${path}`,
-    ...(body !== undefined && {
-      body: JSON.stringify(body),
-      contentType: 'application/json',
-    }),
+    ...(body !== undefined && { json: body }),
   };
 }
 

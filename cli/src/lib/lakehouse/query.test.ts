@@ -308,8 +308,7 @@ describe('buildLakehouseQueryRequest', () => {
       false
     );
 
-    expect(typeof request.body).toBe('string');
-    expect(JSON.parse(request.body as string)).toEqual({
+    expect(request.json).toEqual({
       statement: 'SELECT 1',
       query_id: 'query-1',
       session_id: 'session-1',

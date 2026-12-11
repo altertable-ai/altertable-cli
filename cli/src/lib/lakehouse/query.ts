@@ -44,8 +44,7 @@ export function buildLakehouseQueryRequest(
     plane: 'lakehouse',
     method: 'POST',
     endpoint: '/query',
-    body: JSON.stringify(buildQueryPayload(input)),
-    contentType: 'application/json',
+    json: buildQueryPayload(input),
     ...(streaming ? { retry: false } : {}),
     ...input.httpOptions,
   };

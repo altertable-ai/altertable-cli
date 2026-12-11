@@ -19,12 +19,22 @@ import {
 
 type PlaneUrlBuilder = (endpoint: string, context: ExecutionContext) => string;
 
-export type HttpRequest = {
+/**
+ * A request body: `json` for a value the transport serializes as
+ * `application/json`, or raw `body` bytes with their own `contentType`.
+ */
+type HttpRequestBody =
+  | {
+      json?: undefined;
+      body?: string | Blob | ArrayBuffer | ReadableStream;
+      contentType?: string;
+    }
+  | { json: unknown; body?: undefined; contentType?: undefined };
+
+export type HttpRequest = HttpRequestBody & {
   plane: AuthPlane;
   method: string;
   endpoint: string;
-  body?: string | Blob | ArrayBuffer | ReadableStream;
-  contentType?: string;
   extraHeaders?: Record<string, string>;
   connectTimeoutMs?: number;
   readTimeoutMs?: number;
@@ -83,8 +93,12 @@ async function toHttpSendOptions(
     method: request.method,
     url: resolvePlaneUrl(request, context),
     authHeader: await resolveRequestAuthHeader(request, context),
-    body: request.body,
-    contentType: request.contentType,
+    ...(request.json === undefined
+      ? { body: request.body, contentType: request.contentType }
+      : {
+          body: JSON.stringify(request.json),
+          contentType: 'application/json',
+        }),
     extraHeaders: request.extraHeaders,
     connectTimeoutMs: request.connectTimeoutMs,
     readTimeoutMs: request.readTimeoutMs,
