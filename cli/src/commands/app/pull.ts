@@ -10,7 +10,7 @@ import { nonEmptyString } from '@/lib/args.ts';
 import { requireManagementPlane } from '@/lib/auth.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
-import { CliError, HttpError } from '@/lib/errors.ts';
+import { CliError, HttpError, isErrnoError } from '@/lib/errors.ts';
 import type { ExecutionContext } from '@/lib/execution-context.ts';
 import { sendHttp } from '@/lib/http-request.ts';
 import { parseApiJson } from '@/lib/parse-api-json.ts';
@@ -120,7 +120,7 @@ async function writeSource(
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, source, { flag: overwrite ? 'w' : 'wx' });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+    if (isErrnoError(error, 'EEXIST')) {
       throw new CliError(
         `${file} already exists. Pass --force to overwrite it, or --file to write elsewhere.`,
         { cause: error }

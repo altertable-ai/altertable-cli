@@ -17,6 +17,7 @@ import { configDir, configGetGlobal } from '@/lib/config.ts';
 import { copyProcessEnv, readEnv, readEnvFrom } from '@/lib/env.ts';
 import {
   CliError,
+  errorMessage,
   HttpError,
   NetworkError,
   TimeoutError,
@@ -541,10 +542,6 @@ function isTimeoutAbort(error: unknown): boolean {
     error instanceof Error &&
     (error.name === 'TimeoutError' || error.name === 'AbortError')
   );
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function downloadError(

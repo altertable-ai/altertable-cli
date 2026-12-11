@@ -19,7 +19,7 @@ import {
   resolveManagementApiBase,
 } from '@/lib/config.ts';
 import { configuredEnvConfig, readEnv } from '@/lib/env.ts';
-import { ConfigurationError } from '@/lib/errors.ts';
+import { ConfigurationError, errorMessage } from '@/lib/errors.ts';
 import {
   assertSafeProfileName,
   DEFAULT_PROFILE_NAME,
@@ -88,10 +88,6 @@ type ProfileRollbackFailure = {
   error: unknown;
 };
 
-function profileMutationErrorDetail(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 function runProfileRollbackStep(
   failures: ProfileRollbackFailure[],
   step: string,
@@ -118,10 +114,10 @@ function rethrowProfileMutationFailure(
     {
       cause: originalError,
       details: [
-        `Original failure: ${profileMutationErrorDetail(originalError)}`,
+        `Original failure: ${errorMessage(originalError)}`,
         ...rollbackFailures.map(
           ({ step, error }) =>
-            `Rollback failure (${step}): ${profileMutationErrorDetail(error)}`
+            `Rollback failure (${step}): ${errorMessage(error)}`
         ),
       ].join('\n'),
     }

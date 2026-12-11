@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/errors.ts';
 import type { ExecutionContext } from '@/lib/execution-context.ts';
 import { sendHttp } from '@/lib/http-request.ts';
 import {
@@ -150,16 +151,16 @@ export function createQueryTopFrameRenderer(
 ): (viewport: LiveViewport) => Promise<string> {
   let snapshot: QueryTopSnapshot = { queries: [] };
   return async viewport => {
-    let errorMessage: string | undefined;
+    let refreshError: string | undefined;
     try {
       snapshot = await fetchSnapshot();
     } catch (error) {
-      errorMessage = error instanceof Error ? error.message : String(error);
+      refreshError = errorMessage(error);
     }
     return renderQueryTopFrame(snapshot, {
       ...options,
       nowMs: Date.now(),
-      errorMessage,
+      errorMessage: refreshError,
       maxRows: viewport.rows,
     });
   };

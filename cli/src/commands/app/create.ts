@@ -5,7 +5,7 @@ import { createAppFiles } from '@/commands/app/lib/distribution.ts';
 import { loadDataAppPayload } from '@/commands/app/lib/payload.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { readEnv } from '@/lib/env.ts';
-import { CliError } from '@/lib/errors.ts';
+import { CliError, isErrnoError } from '@/lib/errors.ts';
 import { configGet } from '@/lib/profile-store.ts';
 
 export const appCreateCommand = defineCommand({
@@ -94,11 +94,7 @@ export const appCreateCommand = defineCommand({
     try {
       await mkdir(directory);
     } catch (error) {
-      if (
-        error instanceof Error &&
-        'code' in error &&
-        error.code === 'EEXIST'
-      ) {
+      if (isErrnoError(error, 'EEXIST')) {
         throw new CliError(`Directory already exists: ${directory}`);
       }
       throw new CliError(`Could not create data app directory: ${directory}`, {

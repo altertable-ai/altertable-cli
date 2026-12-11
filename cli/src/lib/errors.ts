@@ -33,6 +33,16 @@ export type CliErrorOptions = {
   details?: string;
 };
 
+/** The message of a thrown value, whether or not it is an `Error`. */
+export function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Whether a Node.js system error carries this errno code, e.g. `ENOENT`. */
+export function isErrnoError(error: unknown, code: string): boolean {
+  return error instanceof Error && 'code' in error && error.code === code;
+}
+
 export class CliError extends Error {
   exitCode: number;
   cause?: unknown;
