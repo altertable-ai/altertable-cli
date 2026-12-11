@@ -7,6 +7,7 @@ import { profileRenameCommand } from '@/commands/profile/rename.ts';
 import { profileShowCommand } from '@/commands/profile/show.ts';
 import { profileStatusCommand } from '@/commands/profile/status.ts';
 import { profileSwitchCommand } from '@/commands/profile/switch.ts';
+import { CommandParseError } from '@/lib/command-parser.ts';
 import { defineCommand } from '@/lib/command.ts';
 
 export const profileCommand = defineCommand({
@@ -38,13 +39,6 @@ export const profileCommand = defineCommand({
     delete: profileDeleteCommand,
   },
   run() {
-    throwNoProfileCommand();
+    throw new CommandParseError('No command specified.', 'E_NO_COMMAND');
   },
 });
-
-function throwNoProfileCommand(): never {
-  const error = new Error('No command specified.') as Error & { code: string };
-  error.name = 'CLIError';
-  error.code = 'E_NO_COMMAND';
-  throw error;
-}
