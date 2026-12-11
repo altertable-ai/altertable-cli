@@ -1,4 +1,3 @@
-import { stringArg } from '@/lib/args.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { sendHttp } from '@/lib/http-request.ts';
@@ -20,7 +19,7 @@ export const appendStatusCommand = defineCommand({
       {
         plane: 'lakehouse',
         method: 'GET',
-        endpoint: `/tasks/${encodeURIComponent(stringArg(args, 'append-id'))}`,
+        endpoint: `/tasks/${encodeURIComponent(args['append-id'])}`,
         retry: true,
       },
       execution

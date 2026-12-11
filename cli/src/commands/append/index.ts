@@ -1,7 +1,6 @@
 import { appendGroupArgs } from '@/commands/append/lib/args.ts';
 import { parseAppendJsonContent } from '@/commands/append/lib/data.ts';
 import { appendStatusCommand } from '@/commands/append/status.ts';
-import { booleanArg, stringArg } from '@/lib/args.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { sendHttp } from '@/lib/http-request.ts';
@@ -24,11 +23,11 @@ export const appendCommand = defineCommand({
     status: appendStatusCommand,
   },
   async run({ args, execution, sink }) {
-    const sync = booleanArg(args, 'sync');
-    const target = parseLakehouseTarget(stringArg(args, 'to'));
+    const sync = args.sync ?? false;
+    const target = parseLakehouseTarget(args.to);
     const request = buildLakehouseAppendRequest({
       ...target,
-      jsonContent: parseAppendJsonContent(stringArg(args, 'data')),
+      jsonContent: parseAppendJsonContent(args.data),
       options: { sync },
     });
     const progress = sync

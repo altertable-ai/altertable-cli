@@ -21,7 +21,7 @@ export const catalogsCreateCommand = defineCommand({
     const env = requireManagementPlane(execution.profile, {
       requirement: 'Creating a catalog requires the management API',
     });
-    const name = String(args.name);
+    const name = args.name;
     const response = await sendHttp(
       buildCatalogCreateRequest(env, name),
       execution

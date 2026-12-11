@@ -1,4 +1,4 @@
-import { optionalArg } from '@/commands/profile/lib/profile.ts';
+import { optionalProfileName } from '@/commands/profile/lib/profile.ts';
 import { getCliContext } from '@/context.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { CliError } from '@/lib/errors.ts';
@@ -30,7 +30,7 @@ export const profileConfigureCommand = defineCommand({
   },
   async run({ args, sink }) {
     assertNoEnvConfigMode();
-    const explicitProfile = optionalArg(args.name);
+    const explicitProfile = optionalProfileName(args.name);
     const selectedProfile = getCliContext().profile;
     if (
       explicitProfile &&

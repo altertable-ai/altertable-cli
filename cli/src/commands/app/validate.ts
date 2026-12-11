@@ -5,7 +5,6 @@ import {
   validationExitCode,
   type ValidateDataAppResponse,
 } from '@/commands/app/lib/remote.ts';
-import { stringArg } from '@/lib/args.ts';
 import { requireManagementPlane } from '@/lib/auth.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
@@ -31,7 +30,7 @@ export const appValidateCommand = defineCommand({
     const env = requireManagementPlane(execution.profile, {
       requirement: 'Validating a data app requires the management API',
     });
-    const indexTsx = await readRequiredFile(stringArg(args, 'file'), 'source');
+    const indexTsx = await readRequiredFile(args.file, 'source');
     const response = parseApiJson(
       await sendHttp(
         buildDataAppHttpRequest(env, 'POST', '/data_apps/validate', {

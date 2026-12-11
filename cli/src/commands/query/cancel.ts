@@ -1,4 +1,3 @@
-import { stringArg } from '@/lib/args.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { sendHttp } from '@/lib/http-request.ts';
@@ -23,7 +22,7 @@ export const queryCancelCommand = defineCommand({
   },
   async run({ args, execution, sink }) {
     const response = await sendHttp(
-      buildLakehouseQueryCancelRequest(stringArg(args, 'query-id')),
+      buildLakehouseQueryCancelRequest(args['query-id']),
       execution
     );
     await writeCommandOutput({ kind: 'raw_api', body: response }, sink);

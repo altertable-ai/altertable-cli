@@ -1,5 +1,5 @@
-import { uploadArgs, UPLOAD_MODE_OPTIONS } from '@/commands/upload/lib/args.ts';
-import { enumArg, optionalStringArg, stringArg } from '@/lib/args.ts';
+import { uploadArgs } from '@/commands/upload/lib/args.ts';
+import { nonEmptyString } from '@/lib/args.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { sendHttp } from '@/lib/http-request.ts';
@@ -22,10 +22,10 @@ export const uploadCommand = defineCommand({
   },
   args: uploadArgs,
   async run({ args, execution, sink }) {
-    const mode = enumArg(args, 'mode', UPLOAD_MODE_OPTIONS);
-    const filePath = stringArg(args, 'file');
+    const mode = args.mode;
+    const filePath = args.file;
     const fileSizeBytes = getFileSizeBytes(filePath);
-    const target = parseLakehouseTarget(stringArg(args, 'to'));
+    const target = parseLakehouseTarget(args.to);
 
     const scope = createLakehouseUploadRequest({
       ...target,
@@ -33,7 +33,7 @@ export const uploadCommand = defineCommand({
       filePath,
       fileSizeBytes,
       contentType: parseLakehouseFileContentType(
-        optionalStringArg(args, 'format'),
+        nonEmptyString(args.format),
         filePath
       ),
     });

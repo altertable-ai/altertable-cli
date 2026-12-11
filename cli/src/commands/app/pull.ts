@@ -3,10 +3,10 @@ import { dirname } from 'node:path';
 
 import {
   buildDataAppHttpRequest,
-  dataAppSlugArg,
+  dataAppSlug,
   type PublishedDataApp,
 } from '@/commands/app/lib/remote.ts';
-import { booleanArg, optionalStringArg } from '@/lib/args.ts';
+import { nonEmptyString } from '@/lib/args.ts';
 import { requireManagementPlane } from '@/lib/auth.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
@@ -48,8 +48,8 @@ export const appPullCommand = defineCommand({
     const env = requireManagementPlane(execution.profile, {
       requirement: 'Pulling a data app requires the management API',
     });
-    const slug = dataAppSlugArg(args);
-    const file = optionalStringArg(args, 'file') ?? 'index.tsx';
+    const slug = dataAppSlug(args.slug);
+    const file = nonEmptyString(args.file) ?? 'index.tsx';
     const dataApp = await fetchDataApp(env, slug, execution);
     if (typeof dataApp.index_tsx !== 'string') {
       throw new CliError(`The API returned no source for data app ${slug}.`);
@@ -59,7 +59,7 @@ export const appPullCommand = defineCommand({
       sink.writeRaw(dataApp.index_tsx);
       return;
     }
-    await writeSource(file, dataApp.index_tsx, booleanArg(args, 'force'));
+    await writeSource(file, dataApp.index_tsx, args.force ?? false);
     const nextSteps = [
       `Preview: altertable app dev --file ${file}`,
       `Publish: altertable app update ${slug} --file ${file}`,

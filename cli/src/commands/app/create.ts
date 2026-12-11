@@ -36,7 +36,7 @@ export const appCreateCommand = defineCommand({
     },
   },
   async run({ args, runtime, execution, sink }) {
-    const name = String(args.name);
+    const name = args.name;
     if (name.length > 64 || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(name)) {
       throw new CliError(
         'App name must be lowercase kebab-case, start with a letter, and be at most 64 characters.'

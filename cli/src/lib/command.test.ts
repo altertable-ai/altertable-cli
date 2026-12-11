@@ -37,6 +37,61 @@ describe('command composition', () => {
     expect(executionIsStable).toBe(true);
   });
 
+  test('types parsed arguments from their declaration', async () => {
+    const received: unknown[] = [];
+    const leaf = defineCommand({
+      metadata: { name: 'leaf' },
+      args: {
+        id: { type: 'positional', description: 'Id', required: true },
+        mode: {
+          type: 'enum',
+          description: 'Mode',
+          options: ['create', 'append'],
+          default: 'create',
+        },
+        note: { type: 'string', description: 'Note' },
+        tag: { type: 'string', description: 'Tag', repeatable: true },
+        force: { type: 'boolean', description: 'Force' },
+      },
+      run({ args }) {
+        const id: string = args.id;
+        const mode: 'create' | 'append' = args.mode;
+        // @ts-expect-error An optional flag may be absent.
+        const note: string = args.note;
+        const tags: string[] | undefined = args.tag;
+        const force: boolean | undefined = args.force;
+        // @ts-expect-error Undeclared arguments are not readable.
+        void args.undeclared;
+        received.push(id, mode, note, tags, force);
+      },
+    });
+    const root = defineCommand({
+      metadata: { name: 'root' },
+      subcommands: { leaf },
+    });
+
+    await runWithCliRuntime(
+      createCliRuntime({ debug: false, json: false, agent: false }),
+      () =>
+        executeCommand(root, [
+          'leaf',
+          'APP-1',
+          '--tag',
+          'revenue',
+          '--tag',
+          'growth',
+        ])
+    );
+
+    expect(received).toEqual([
+      'APP-1',
+      'create',
+      undefined,
+      ['revenue', 'growth'],
+      undefined,
+    ]);
+  });
+
   test("returns a completed command's requested exit code", async () => {
     const runtime = createCliRuntime({
       debug: false,

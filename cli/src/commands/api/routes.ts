@@ -7,7 +7,7 @@ import {
   formatApiOperationDetails,
   formatApiRoutes,
 } from '@/commands/api/lib/render.ts';
-import { optionalStringArg } from '@/lib/args.ts';
+import { nonEmptyString } from '@/lib/args.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
 import type { OutputSink } from '@/lib/runtime.ts';
@@ -27,7 +27,7 @@ export const apiRouteCommand = defineCommand({
     },
   },
   async run({ args, sink }) {
-    await runApiRoutesCommand(sink, optionalStringArg(args, 'operation'));
+    await runApiRoutesCommand(sink, nonEmptyString(args.operation));
   },
 });
 

@@ -1,4 +1,3 @@
-import { asCliArgString } from '@/lib/cli-args.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { CliError } from '@/lib/errors.ts';
@@ -48,7 +47,7 @@ export const updateCommand = defineCommand({
     },
   },
   async run({ args, sink }) {
-    await executeUpdateCommand(args as UpdateCommandArgs, sink);
+    await executeUpdateCommand(args, sink);
   },
 });
 
@@ -89,7 +88,7 @@ function buildTargetResult(targetVersion: string): UpdateCheckResult {
 
 async function writeUpdateCheck(
   result: UpdateCheckResult,
-  targetVersion: string,
+  targetVersion: string | undefined,
   sink: OutputSink
 ): Promise<void> {
   await writeCommandOutput(
@@ -107,7 +106,7 @@ export async function executeUpdateCommand(
   sink: OutputSink,
   dependencies: UpdateCommandDependencies = DEFAULT_DEPENDENCIES
 ): Promise<void> {
-  const targetVersion = asCliArgString(args.version);
+  const targetVersion = args.version || undefined;
   const result = targetVersion
     ? buildTargetResult(targetVersion)
     : await dependencies.checkForUpdate();

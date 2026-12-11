@@ -1,5 +1,5 @@
 import {
-  profileNameArgOrActive,
+  profileNameOrActive,
   requireStoredProfileForExport,
 } from '@/commands/profile/lib/profile.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
@@ -18,7 +18,7 @@ export const profileEnvCommand = defineCommand({
   },
   async run({ args, sink }) {
     const profileName = requireStoredProfileForExport(
-      profileNameArgOrActive(args)
+      profileNameOrActive(args.name)
     );
     const view = buildProfileShellExportView(profileName);
     await writeCommandOutput(

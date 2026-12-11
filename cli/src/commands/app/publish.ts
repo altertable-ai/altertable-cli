@@ -3,7 +3,7 @@ import {
   readRequiredFile,
   type PublishedDataApp,
 } from '@/commands/app/lib/remote.ts';
-import { optionalStringArg, stringArg } from '@/lib/args.ts';
+import { nonEmptyString } from '@/lib/args.ts';
 import { requireManagementPlane } from '@/lib/auth.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
@@ -40,13 +40,13 @@ export const appPublishCommand = defineCommand({
     const env = requireManagementPlane(execution.profile, {
       requirement: 'Publishing a data app requires the management API',
     });
-    const title = stringArg(args, 'title');
+    const title = args.title;
     const response = parseApiJson(
       await sendHttp(
         buildDataAppHttpRequest(env, 'POST', '/data_apps', {
           title,
-          index_tsx: await readRequiredFile(stringArg(args, 'file'), 'source'),
-          description: optionalStringArg(args, 'description'),
+          index_tsx: await readRequiredFile(args.file, 'source'),
+          description: nonEmptyString(args.description),
         }),
         execution
       )

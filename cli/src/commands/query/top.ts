@@ -4,7 +4,6 @@ import {
   QUERY_TOP_SORT_KEYS,
   renderQueryTopTable,
 } from '@/commands/query/lib/top.ts';
-import { booleanArg, enumArg, stringArg } from '@/lib/args.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { CliError } from '@/lib/errors.ts';
 import { runLiveView } from '@/ui/terminal/live-view.ts';
@@ -41,11 +40,11 @@ export const queryTopCommand = defineCommand({
     },
   },
   async run({ args, execution, sink }) {
-    const intervalMs = parseIntervalMs(stringArg(args, 'interval'));
-    const sortKey = enumArg(args, 'sort', QUERY_TOP_SORT_KEYS);
+    const intervalMs = parseIntervalMs(args.interval);
+    const sortKey = args.sort;
     const fetchSnapshot = () => fetchQueryTopSnapshot(execution, sortKey);
 
-    if (!booleanArg(args, 'watch')) {
+    if (!args.watch) {
       const snapshot = await fetchSnapshot();
       if (sink.json) {
         sink.writeJson(snapshot);

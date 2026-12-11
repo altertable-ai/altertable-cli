@@ -4,8 +4,7 @@ import { parseQueryStatement } from '@/commands/query/lib/statement.ts';
 import { queryListCommand } from '@/commands/query/list.ts';
 import { queryShowCommand } from '@/commands/query/show.ts';
 import { queryTopCommand } from '@/commands/query/top.ts';
-import { optionalStringArg } from '@/lib/args.ts';
-import { asCliArgString } from '@/lib/cli-args.ts';
+import { nonEmptyString } from '@/lib/args.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { CliError } from '@/lib/errors.ts';
 import {
@@ -46,7 +45,7 @@ export const queryCommand = defineCommand({
     cancel: queryCancelCommand,
   },
   async run({ args, explicitOptions, execution, sink }) {
-    const statementArg = optionalStringArg(args, 'statement');
+    const statementArg = nonEmptyString(args.statement);
     if (statementArg === undefined) {
       throw new CliError(
         'Provide a SQL statement, e.g. altertable query "SELECT 1".'
@@ -60,22 +59,22 @@ export const queryCommand = defineCommand({
     };
     const output = parseQueryOutputOptions(args, outputContext);
     const { format } = output;
-    const outputPath = optionalStringArg(args, 'output');
+    const outputPath = nonEmptyString(args.output);
     if (explicitOptions.has('output') && outputPath === undefined) {
       throw new CliError('--output requires a file path.');
     }
-    const sessionId = optionalStringArg(args, 'session-id');
+    const sessionId = nonEmptyString(args['session-id']);
     const input: LakehouseQueryInput = {
       statement,
-      queryId: optionalStringArg(args, 'query-id'),
+      queryId: nonEmptyString(args['query-id']),
       sessionId,
       computeSize:
         sessionId?.trim() && !explicitOptions.has('compute-size')
           ? undefined
-          : asCliArgString(args['compute-size']),
-      dialect: optionalStringArg(args, 'dialect')?.trim(),
-      catalog: optionalStringArg(args, 'catalog')?.trim(),
-      schema: optionalStringArg(args, 'schema')?.trim(),
+          : args['compute-size'],
+      dialect: nonEmptyString(args.dialect)?.trim(),
+      catalog: nonEmptyString(args.catalog)?.trim(),
+      schema: nonEmptyString(args.schema)?.trim(),
     };
 
     if (isApiNativeQueryFormat(format)) {

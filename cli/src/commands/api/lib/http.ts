@@ -102,13 +102,10 @@ export function resolveApiHttp(args: ApiHttpArgs): ResolvedApiHttp {
   }
 
   const method = resolveApiMethod(args);
-  const endpoint = normalizeApiEndpoint(
-    args.endpoint,
-    args.env ? String(args.env) : undefined
-  );
+  const endpoint = normalizeApiEndpoint(args.endpoint, args.env || undefined);
   const payload = resolveApiRequestPayload({
     method,
-    input: args.input ? String(args.input) : undefined,
+    input: args.input || undefined,
     rawFields: args.rawFields,
     typedFields: args.typedFields,
   });
@@ -119,7 +116,7 @@ export function resolveApiHttp(args: ApiHttpArgs): ResolvedApiHttp {
     method,
     endpoint: endpointWithQuery,
     body: payload.body,
-    format: args.format ? String(args.format) : undefined,
+    format: args.format || undefined,
   };
 }
 
