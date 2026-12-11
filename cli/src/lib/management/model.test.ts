@@ -26,6 +26,12 @@ describe('parseWhoamiResponse', () => {
     );
   });
 
+  test('accepts an organization-scoped identity without an environment', () => {
+    const whoami = { ...VALID_WHOAMI, environment_slug: null };
+
+    expect(parseWhoamiResponse(JSON.stringify(whoami))).toEqual(whoami);
+  });
+
   test('rejects invalid JSON and missing required fields', () => {
     expect(() => parseWhoamiResponse('not-json')).toThrow(ParseError);
     expect(() => parseWhoamiResponse('{}')).toThrow(
