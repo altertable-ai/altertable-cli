@@ -113,14 +113,18 @@ type IsArgumentGuaranteed<A extends CommandArgument> = A extends {
 /**
  * Arguments as the handler receives them, typed from the command's own
  * declaration: reading an undeclared argument is a type error, and an
- * argument the parser does not guarantee includes `undefined`.
+ * argument the parser does not guarantee is optional.
  */
 export type ParsedCommandArguments<
   T extends CommandArguments = CommandArguments,
 > = {
-  [K in keyof T]: IsArgumentGuaranteed<T[K]> extends true
-    ? ParsedArgumentValue<T[K]>
-    : ParsedArgumentValue<T[K]> | undefined;
+  [
+    K in keyof T as IsArgumentGuaranteed<T[K]> extends true ? K : never
+  ]: ParsedArgumentValue<T[K]>;
+} & {
+  [
+    K in keyof T as IsArgumentGuaranteed<T[K]> extends true ? never : K
+  ]?: ParsedArgumentValue<T[K]>;
 };
 
 export type CommandRunContext<T extends CommandArguments = CommandArguments> = {

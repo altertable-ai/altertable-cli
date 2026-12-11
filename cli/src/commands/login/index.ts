@@ -1,5 +1,9 @@
 import { getCliContext, isJsonOutput, setCliContext } from '@/context.ts';
-import { defineCommand } from '@/lib/command.ts';
+import {
+  defineArguments,
+  defineCommand,
+  type ParsedCommandArguments,
+} from '@/lib/command.ts';
 import { resolveManagementApiRoot } from '@/lib/config.ts';
 import { assertRetrieved, ConfigurationError } from '@/lib/errors.ts';
 import { httpSend } from '@/lib/http.ts';
@@ -38,6 +42,54 @@ import { document, section, span, table } from '@/ui/document.ts';
 import { renderDocumentText } from '@/ui/renderers/terminal.ts';
 import { renderDisplayText } from '@/ui/terminal/styles.ts';
 
+const loginArgs = defineArguments({
+  'control-plane-url': {
+    type: 'string',
+    description:
+      'Control-plane server root to log in against; saved to the profile only on success (the CLI appends /oauth and /rest/v1). Default: https://app.altertable.ai',
+  },
+  'data-plane-url': {
+    type: 'string',
+    description:
+      'Data-plane base URL saved to the profile only on successful login. Default: https://api.altertable.ai',
+  },
+  'allow-insecure-http': {
+    type: 'boolean',
+    description:
+      'Allow http:// URLs other than localhost for --control-plane-url (for development only)',
+  },
+  'replace-profile': {
+    type: 'boolean',
+    description:
+      'Store the login session in the current profile instead of switching profiles',
+  },
+  org: {
+    type: 'string',
+    valueHint: 'SLUG',
+    description:
+      'Preselect this organization in the browser authorization page',
+  },
+  env: {
+    type: 'string',
+    valueHint: 'SLUG',
+    description: 'Preselect this environment in the browser authorization page',
+  },
+  'service-account': {
+    type: 'string',
+    valueHint: 'LABEL',
+    description:
+      'Create an environment-scoped service account with this label and store its access token instead of your login session',
+  },
+  scope: {
+    type: 'string',
+    valueHint: 'MODE|CATALOG:MODE,...',
+    description:
+      'Request a service account limited to `ro` or `rw` on every catalog, or to specific catalogs, e.g. `analytics:ro,staging:rw` (requires --service-account). The catalog access the server actually grants is reported on success.',
+  },
+});
+
+type LoginArgs = ParsedCommandArguments<typeof loginArgs>;
+
 export const loginCommand = defineCommand({
   metadata: {
     name: 'login',
@@ -51,53 +103,8 @@ export const loginCommand = defineCommand({
       'altertable login --service-account "CI Bot" --scope ro',
     ],
   },
-  args: {
-    'control-plane-url': {
-      type: 'string',
-      description:
-        'Control-plane server root to log in against; saved to the profile only on success (the CLI appends /oauth and /rest/v1). Default: https://app.altertable.ai',
-    },
-    'data-plane-url': {
-      type: 'string',
-      description:
-        'Data-plane base URL saved to the profile only on successful login. Default: https://api.altertable.ai',
-    },
-    'allow-insecure-http': {
-      type: 'boolean',
-      description:
-        'Allow http:// URLs other than localhost for --control-plane-url (for development only)',
-    },
-    'replace-profile': {
-      type: 'boolean',
-      description:
-        'Store the login session in the current profile instead of switching profiles',
-    },
-    org: {
-      type: 'string',
-      valueHint: 'SLUG',
-      description:
-        'Preselect this organization in the browser authorization page',
-    },
-    env: {
-      type: 'string',
-      valueHint: 'SLUG',
-      description:
-        'Preselect this environment in the browser authorization page',
-    },
-    'service-account': {
-      type: 'string',
-      valueHint: 'LABEL',
-      description:
-        'Create an environment-scoped service account with this label and store its access token instead of your login session',
-    },
-    scope: {
-      type: 'string',
-      valueHint: 'MODE|CATALOG:MODE,...',
-      description:
-        'Request a service account limited to `ro` or `rw` on every catalog, or to specific catalogs, e.g. `analytics:ro,staging:rw` (requires --service-account). The catalog access the server actually grants is reported on success.',
-    },
-  },
-  run: ({ args, sink }) => runLogin(args as LoginArgs, sink),
+  args: loginArgs,
+  run: ({ args, sink }) => runLogin(args, sink),
 });
 
 function isInteractiveTerminal(): boolean {
@@ -211,17 +218,6 @@ function storeLoginProfileMetadata(
 
   return { environment, profileName, profileAction };
 }
-
-type LoginArgs = {
-  'data-plane-url'?: string;
-  'control-plane-url'?: string;
-  'allow-insecure-http'?: boolean;
-  'replace-profile'?: boolean;
-  org?: string;
-  env?: string;
-  'service-account'?: string;
-  scope?: string;
-};
 
 type ServiceAccountLoginRequest = {
   label: string;
