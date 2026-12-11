@@ -43,7 +43,7 @@ Use these boundaries when adding or changing commands:
 - `cli/src/commands/<family>/index.ts` owns the command group; each leaf command has a sibling `<name>.ts` file.
 - `cli/src/commands/<family>/lib/**` owns implementation code used only by that command family.
 - `cli/src/lib/**` is reserved for code shared by multiple command families.
-- `cli/src/lib/args.ts` owns small reusable argument codecs. Prefer these helpers over ad hoc `String(...)` coercion.
+- Read arguments as `args.<name>`; their types come from the command's `args` declaration. Avoid casts and ad hoc `String(...)` coercion.
 - `cli/src/lib/http-request.ts` owns plane-aware HTTP transport. Do not build management/lakehouse URLs in commands.
 - Request builders should return data structures. They should not perform transport as a side effect.
 - Keep request descriptions declarative so a future dry-run mode can inspect them without performing I/O.
