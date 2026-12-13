@@ -263,17 +263,22 @@ async function installScript(shell: string): Promise<string> {
 }
 
 test.skipIf(process.platform === "win32")("update refreshes installed completions using the verified global CLI", async () => {
-  await fakeUpgrade('echo "# upgraded $3"');
-  const paths = new Map<string, string>();
+  await fakeUpgrade('/bin/cat "$3.new"');
+  const replacements = new Map<string, string>();
   for (const shell of ["bash", "fish", "zsh"]) {
-    paths.set(shell, await installScript(shell));
+    const path = await installScript(shell);
+    const original = await Bun.file(path).text();
+    const upgraded = original.replaceAll("query", "new-query");
+    expect(upgraded).not.toBe(original);
+    await Bun.write(join(project, shell + ".new"), upgraded);
+    replacements.set(path, upgraded);
   }
   const update = await run(["update", "999.0.0", "--json"]);
   expect(update.exitCode, update.stderr + update.stdout).toBe(0);
   expect(update.stderr).toBe("");
   expect(JSON.parse(update.stdout).verified_version).toBe("999.0.0");
-  for (const [shell, path] of paths) {
-    expect(await Bun.file(path).text()).toBe(`# upgraded ${shell}\n`);
+  for (const [path, upgraded] of replacements) {
+    expect(await Bun.file(path).text()).toBe(upgraded);
   }
   expect(existsSync(join(home, ".bashrc"))).toBe(false);
   expect(existsSync(join(home, ".zshrc"))).toBe(false);
@@ -299,15 +304,26 @@ test.skipIf(process.platform === "win32")("upgrade skips edited, symlinked and m
 test.skipIf(process.platform === "win32")("failed generation and concurrent edits leave scripts intact", async () => {
   await fakeUpgrade(`case "$3" in
     bash) echo partial; exit 1 ;;
-    fish) echo "# edited" > "$XDG_CONFIG_HOME/fish/completions/altertable.fish"; echo "# upgraded" ;;
-    zsh) echo "# upgraded" ;;
+    fish) echo "# edited" > "$XDG_CONFIG_HOME/fish/completions/altertable.fish"; /bin/cat fish.new ;;
+    zsh) /bin/cat zsh.new ;;
   esac`);
   const bash = await installScript("bash");
   const original = await Bun.file(bash).text();
   const fish = await installScript("fish");
+  await Bun.write(join(project, "fish.new"), (await Bun.file(fish).text()) + "# upgraded\n");
   const zsh = await installScript("zsh");
+  const upgraded = (await Bun.file(zsh).text()) + "# upgraded\n";
+  await Bun.write(join(project, "zsh.new"), upgraded);
   expect((await run(["update", "999.0.0"])).exitCode).toBe(0);
   expect(await Bun.file(bash).text()).toBe(original);
   expect(await Bun.file(fish).text()).toBe("# edited\n");
-  expect(await Bun.file(zsh).text()).toBe("# upgraded\n");
+  expect(await Bun.file(zsh).text()).toBe(upgraded);
+});
+
+test.skipIf(process.platform === "win32")("update ignores usage text from a successful generator", async () => {
+  await fakeUpgrade('echo "Usage: altertable completion"');
+  const fish = await installScript("fish");
+  const original = await Bun.file(fish).text();
+  expect((await run(["update", "999.0.0"])).exitCode).toBe(0);
+  expect(await Bun.file(fish).text()).toBe(original);
 });

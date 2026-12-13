@@ -181,14 +181,15 @@ function installedScript(script: string): string {
 
 async function matchesInstalledScript(
   path: string,
-  expected: Buffer,
-  stat: Stats
+  expected: string,
+  metadata?: Stats
 ) {
+  const stat = metadata ?? (await lstat(path));
   return (
     stat.isFile() &&
     stat.nlink === 1 &&
-    stat.size === expected.length &&
-    (await readFile(path)).equals(expected)
+    stat.size === Buffer.byteLength(expected) &&
+    (await readFile(path)).equals(Buffer.from(expected))
   );
 }
 
@@ -202,7 +203,7 @@ export async function refreshInstalledCompletions(
       const { completionPath } = installTarget(shell);
       const stat = await lstat(completionPath);
       spec ??= await buildCompletionSpec(root);
-      const expected = Buffer.from(installedScript(formatScript(shell, spec)));
+      const expected = installedScript(formatScript(shell, spec));
       if (!(await matchesInstalledScript(completionPath, expected, stat)))
         continue;
 
@@ -210,33 +211,36 @@ export async function refreshInstalledCompletions(
         encoding: 'utf8',
         timeout: 10_000,
       });
-      if (result.error || result.status !== 0 || !result.stdout.trim())
-        continue;
-      const replacement = installedScript(result.stdout);
-      if (expected.equals(Buffer.from(replacement))) continue;
+      if (result.error || result.status !== 0) continue;
 
-      const temporary = `${completionPath}.${randomUUID()}.tmp`;
-      try {
-        await writeFile(temporary, replacement, {
-          flag: 'wx',
-          mode: stat.mode & 0o777,
-        });
-        // The user may have edited or removed the script while generation ran.
-        if (
-          await matchesInstalledScript(
-            completionPath,
-            expected,
-            await lstat(completionPath)
-          )
-        ) {
-          await rename(temporary, completionPath);
-        }
-      } finally {
-        await rm(temporary, { force: true });
-      }
+      // A successful invocation can still print usage instead of a script.
+      const replacement = installedScript(result.stdout);
+      const header = expected.slice(0, expected.indexOf('\n') + 1);
+      if (!replacement.startsWith(header) || replacement === header) continue;
+      if (replacement === expected) continue;
+
+      await replaceCompletion(completionPath, expected, replacement, stat.mode);
     } catch {
       // Missing or inaccessible completions must not fail an already verified update.
     }
+  }
+}
+
+async function replaceCompletion(
+  path: string,
+  expected: string,
+  replacement: string,
+  mode: number
+): Promise<void> {
+  const temporary = `${path}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporary, replacement, { flag: 'wx', mode: mode & 0o777 });
+    // The user may have edited or removed the script while generation ran.
+    if (await matchesInstalledScript(path, expected)) {
+      await rename(temporary, path);
+    }
+  } finally {
+    await rm(temporary, { force: true });
   }
 }
 

@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Refresh unmodified Bash, Fish, and Zsh completions after `altertable update` so suggestions match the installed CLI.
 - `altertable doctor` accepts an organization-scoped identity whose `/whoami` response has no environment, instead of reporting an invalid response.
 - Preserve query headers across blank response lines and show distinct values for duplicate SQL column labels. Reject blank SQL and empty output paths before sending the query, and preserve spaces in output filenames.
 - Keep profile diagnostics usable when stored credential expiry dates are malformed or outside the supported date range.
