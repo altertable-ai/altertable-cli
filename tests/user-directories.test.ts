@@ -241,7 +241,8 @@ async function fakeUpgrade(generate: string) {
   environment.XDG_CONFIG_HOME = join(root, "config");
   environment.XDG_DATA_HOME = join(root, "data");
   const npm = join(root, "npm");
-  const cli = join(bin, "altertable");
+  // Source verifies npm’s global bin. The installed JS bundle verifies via PATH.
+  const cli = join(cliPath.endsWith(".ts") ? bin : root, "altertable");
   await Bun.write(npm, `#!/bin/sh
 if [ "$1" = prefix ]; then echo "$PATH"; fi
 `);
