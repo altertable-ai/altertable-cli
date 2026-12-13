@@ -525,6 +525,17 @@ altertable completion generate zsh > ~/.local/share/zsh/site-functions/_altertab
 altertable completion generate fish > ~/.config/fish/completions/altertable.fish
 ```
 
+After a successful `altertable update` or `altertable upgrade`, the new CLI
+regenerates installed Bash, Fish, and Zsh scripts that exactly match what the
+previous CLI would install. The updater skips edited files, links, and missing
+scripts. It leaves shell startup files alone. Reload your shell to pick up changes.
+
+If your script is already stale, your old CLI predates automatic refresh, or you
+upgrade outside the CLI (for example, with npm), run
+`altertable completion install fish` once after upgrading. Substitute your shell
+and use `--no-rc` to leave Bash or Zsh startup files alone. Back up any custom
+edits first because an explicit install replaces the script.
+
 Running bare `altertable completion` prints concise install and generation guidance.
 Tab completion covers top-level commands, nested subcommands, command flags, and
 global flags (`--json`, `--agent`, `--debug`). Regenerate or reinstall scripts

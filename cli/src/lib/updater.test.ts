@@ -16,7 +16,7 @@ import { buildMainCommand } from '@/cli.ts';
 import {
   executeUpdateCommand,
   type UpdateCommandDependencies,
-  updateCommand,
+  createUpdateCommand,
 } from '@/commands/update/index.ts';
 import {
   executeCommand,
@@ -547,12 +547,18 @@ describe('binary self-update', () => {
     const hash = sha256(newBinary);
     writeFileSync(targetPath, '#!/bin/sh\necho 1.0.0\n', { mode: 0o755 });
 
+    const verifiedPaths: string[] = [];
     const result = await installGitHubBinaryRelease(UPDATE_TEST_VERSION, {
+      async onVerified(command) {
+        expect(await readFile(command, 'utf8')).toBe(newBinary);
+        verifiedPaths.push(command);
+      },
       targetPath,
       platform: 'linux-x64',
       fetchImpl: githubBinaryFetch({ binary: newBinary, checksum: hash }),
     });
 
+    expect(verifiedPaths).toEqual([targetPath]);
     expect(result.method).toBe('github-binary');
     expect(result.verified_version).toBe(UPDATE_TEST_VERSION);
     expect(readFileSync(targetPath, 'utf8')).toBe(newBinary);
@@ -1187,11 +1193,9 @@ describe('update command', () => {
   });
 
   test('only exposes the simple public arguments', () => {
-    expect(Object.keys(updateCommand.args ?? {}).sort()).toEqual([
-      'check',
-      'force',
-      'version',
-    ]);
+    expect(
+      Object.keys(createUpdateCommand(buildMainCommand).args ?? {}).sort()
+    ).toEqual(['check', 'force', 'version']);
   });
 
   test('rejects an invalid source environment override', () => {

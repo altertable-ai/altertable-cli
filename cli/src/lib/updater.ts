@@ -119,15 +119,6 @@ type FetchGitHubBinaryReleaseOptions = {
 
 type SpawnSyncImpl = typeof spawnSync;
 
-type RunInstallPlanOptions = {
-  stdio?: 'inherit' | 'pipe';
-  spawnImpl?: SpawnSyncImpl;
-  verifyCommand?: string;
-  verifyGlobalInstall?: boolean;
-  verify?: boolean;
-  expectedVersion?: string;
-};
-
 type InstallCliUpdateOptions = {
   method?: UpdateInstallMethod;
   targetPath?: string;
@@ -139,6 +130,7 @@ type InstallCliUpdateOptions = {
   spawnImpl?: SpawnSyncImpl;
   stdio?: 'inherit' | 'pipe';
   verify?: boolean;
+  onVerified?: (command: string) => Promise<void>;
   installation?: CurrentInstallation;
 };
 
@@ -1060,6 +1052,7 @@ export async function installGitHubBinaryRelease(
             'Downloaded Altertable CLI'
           );
     replaceFileAtomically(targetPath, tempPath);
+    if (options.verify !== false) await options.onVerified?.(targetPath);
 
     return {
       installed_version: release.version,
@@ -1072,10 +1065,11 @@ export async function installGitHubBinaryRelease(
   }
 }
 
-export function runInstallPlan(
+async function runInstallPlan(
   plan: InstallPlan,
-  options: RunInstallPlanOptions = {}
-): string {
+  expectedVersion: string,
+  options: InstallCliUpdateOptions
+): Promise<string> {
   const stdio = options.stdio ?? 'inherit';
   const spawnImpl = options.spawnImpl ?? spawnSync;
   const result = spawnImpl(plan.command, plan.args, { stdio });
@@ -1097,21 +1091,18 @@ export function runInstallPlan(
     );
   }
 
-  if (options.verify === false) {
-    return normalizeVersion(options.expectedVersion ?? '');
-  }
+  if (options.verify === false) return normalizeVersion(expectedVersion);
   const verifyCommand =
-    options.verifyCommand ??
-    (options.verifyGlobalInstall
+    options.installation?.kind === UpdaterInstallationKind.source
       ? resolveGlobalInstalledCliPath(plan.manager, spawnImpl)
-      : 'altertable');
-  return verifyInstalledCliVersion(
-    options.expectedVersion ??
-      plan.args[plan.args.length - 1]?.split('@').pop() ??
-      '',
+      : 'altertable';
+  const version = verifyInstalledCliVersion(
+    expectedVersion,
     verifyCommand,
     spawnImpl
   );
+  await options.onVerified?.(verifyCommand);
+  return version;
 }
 
 function resolveGlobalInstalledCliPath(
@@ -1154,19 +1145,12 @@ function resolveGlobalInstalledCliPath(
   return join(binDirectory, executableName);
 }
 
-function installPackageManagerRelease(
+async function installPackageManagerRelease(
   version: string,
   options: InstallCliUpdateOptions = {}
-): UpdateInstallResult {
+): Promise<UpdateInstallResult> {
   const plan = createInstallPlan(version);
-  const verifiedVersion = runInstallPlan(plan, {
-    stdio: options.stdio,
-    spawnImpl: options.spawnImpl,
-    expectedVersion: version,
-    verifyGlobalInstall:
-      options.installation?.kind === UpdaterInstallationKind.source,
-    verify: options.verify,
-  });
+  const verifiedVersion = await runInstallPlan(plan, version, options);
   return {
     installed_version: normalizeVersion(version),
     verified_version: verifiedVersion || normalizeVersion(version),
