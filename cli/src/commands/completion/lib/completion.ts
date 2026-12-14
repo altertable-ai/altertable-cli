@@ -1,4 +1,14 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import type { Stats } from 'node:fs';
+import {
+  lstat,
+  mkdir,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 
 import {
@@ -6,7 +16,10 @@ import {
   formatFishCompletion,
   formatZshCompletion,
 } from '@/commands/completion/lib/format.ts';
-import { buildCompletionSpec } from '@/commands/completion/lib/spec.ts';
+import {
+  buildCompletionSpec,
+  type CompletionNode,
+} from '@/commands/completion/lib/spec.ts';
 import type { Command } from '@/lib/command.ts';
 import { readEnv } from '@/lib/env.ts';
 import { CliError, isErrnoError } from '@/lib/errors.ts';
@@ -153,10 +166,82 @@ export async function formatCompletionScript(
   shell: SupportedShell,
   rootCommand: Command
 ): Promise<string> {
-  const spec = await buildCompletionSpec(rootCommand);
+  return formatScript(shell, await buildCompletionSpec(rootCommand));
+}
+
+function formatScript(shell: SupportedShell, spec: CompletionNode): string {
   if (shell === 'bash') return formatBashCompletion(spec);
   if (shell === 'zsh') return formatZshCompletion(spec);
   return formatFishCompletion(spec);
+}
+
+function installedScript(script: string): string {
+  return `${script.trimEnd()}\n`;
+}
+
+async function matchesInstalledScript(
+  path: string,
+  expected: string,
+  metadata?: Stats
+) {
+  const stat = metadata ?? (await lstat(path));
+  return (
+    stat.isFile() &&
+    stat.nlink === 1 &&
+    stat.size === Buffer.byteLength(expected) &&
+    (await readFile(path)).equals(Buffer.from(expected))
+  );
+}
+
+export async function refreshInstalledCompletions(
+  root: Command,
+  command: string
+): Promise<void> {
+  let spec: CompletionNode | undefined;
+  for (const shell of SUPPORTED_SHELLS) {
+    try {
+      const { completionPath } = installTarget(shell);
+      const stat = await lstat(completionPath);
+      spec ??= await buildCompletionSpec(root);
+      const expected = installedScript(formatScript(shell, spec));
+      if (!(await matchesInstalledScript(completionPath, expected, stat)))
+        continue;
+
+      const result = spawnSync(command, ['completion', 'generate', shell], {
+        encoding: 'utf8',
+        timeout: 10_000,
+      });
+      if (result.error || result.status !== 0) continue;
+
+      // A successful invocation can still print usage instead of a script.
+      const replacement = installedScript(result.stdout);
+      const header = expected.slice(0, expected.indexOf('\n') + 1);
+      if (!replacement.startsWith(header) || replacement === header) continue;
+      if (replacement === expected) continue;
+
+      await replaceCompletion(completionPath, expected, replacement, stat.mode);
+    } catch {
+      // Missing or inaccessible completions must not fail an already verified update.
+    }
+  }
+}
+
+async function replaceCompletion(
+  path: string,
+  expected: string,
+  replacement: string,
+  mode: number
+): Promise<void> {
+  const temporary = `${path}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporary, replacement, { flag: 'wx', mode: mode & 0o777 });
+    // The user may have edited or removed the script while generation ran.
+    if (await matchesInstalledScript(path, expected)) {
+      await rename(temporary, path);
+    }
+  } finally {
+    await rm(temporary, { force: true });
+  }
 }
 
 export async function installCompletion(
@@ -166,7 +251,7 @@ export async function installCompletion(
 ): Promise<InstallResult> {
   const target = installTarget(shell);
   await mkdir(dirname(target.completionPath), { recursive: true });
-  await writeFile(target.completionPath, `${script.trimEnd()}\n`, 'utf8');
+  await writeFile(target.completionPath, installedScript(script), 'utf8');
 
   const block = options.updateRc === false ? undefined : rcBlock(shell, target);
   if (block && target.rcPath) {

@@ -1,3 +1,7 @@
+import {
+  refreshInstalledCompletions,
+  type GetRootCommand,
+} from '@/commands/completion/lib/completion.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import {
   defineArguments,
@@ -39,33 +43,36 @@ const updateArgs = defineArguments({
   },
 });
 
-export const updateCommand = defineCommand({
-  metadata: {
-    name: 'update',
-    alias: ['upgrade'],
-    commandGroup: 'platform',
-    description: 'Update Altertable CLI to the latest release.',
-    examples: [
-      'altertable update',
-      'altertable update --check',
-      'altertable update 1.2.0 --force',
-    ],
-  },
-  args: updateArgs,
-  async run({ args, sink }) {
-    await executeUpdateCommand(args, sink);
-  },
-});
+export function createUpdateCommand(getRootCommand: GetRootCommand) {
+  return defineCommand({
+    metadata: {
+      name: 'update',
+      alias: ['upgrade'],
+      commandGroup: 'platform',
+      description: 'Update Altertable CLI to the latest release.',
+      examples: [
+        'altertable update',
+        'altertable update --check',
+        'altertable update 1.2.0 --force',
+      ],
+    },
+    args: updateArgs,
+    async run({ args, sink }) {
+      await executeUpdateCommand(args, sink, {
+        checkForUpdate,
+        installCliUpdate,
+        onVerified: command =>
+          refreshInstalledCompletions(getRootCommand(), command),
+      });
+    },
+  });
+}
 
 export type UpdateCommandArgs = ParsedCommandArguments<typeof updateArgs>;
 export type UpdateCommandDependencies = {
   checkForUpdate: typeof checkForUpdate;
   installCliUpdate: typeof installCliUpdate;
-};
-
-const DEFAULT_DEPENDENCIES: UpdateCommandDependencies = {
-  checkForUpdate,
-  installCliUpdate,
+  onVerified?: (command: string) => Promise<void>;
 };
 
 function buildTargetResult(targetVersion: string): UpdateCheckResult {
@@ -105,7 +112,7 @@ async function writeUpdateCheck(
 export async function executeUpdateCommand(
   args: UpdateCommandArgs,
   sink: OutputSink,
-  dependencies: UpdateCommandDependencies = DEFAULT_DEPENDENCIES
+  dependencies: UpdateCommandDependencies
 ): Promise<void> {
   const targetVersion = args.version || undefined;
   const result = targetVersion
@@ -136,6 +143,7 @@ export async function executeUpdateCommand(
   }
   const installed = await dependencies.installCliUpdate(result.latest_version, {
     stdio: sink.json ? 'pipe' : 'inherit',
+    onVerified: dependencies.onVerified,
   });
   await writeCommandOutput(
     {
