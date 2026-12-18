@@ -32,6 +32,7 @@ export const queryCommand = defineCommand({
       'altertable query "SELECT event, timestamp FROM analytics.main.events ORDER BY timestamp DESC LIMIT 10" --json',
       'altertable query "SELECT 1" --format csv --output results.csv',
       'altertable query @report.sql --format csv --output results.csv',
+      'altertable query "SELECT date_trunc(\'day\', now())" --timezone Europe/Paris',
       'altertable query list',
       'altertable query show <query-id>',
       'altertable query top --watch',
@@ -75,6 +76,7 @@ export const queryCommand = defineCommand({
       dialect: nonEmptyString(args.dialect)?.trim(),
       catalog: nonEmptyString(args.catalog)?.trim(),
       schema: nonEmptyString(args.schema)?.trim(),
+      timezone: parseTimezone(nonEmptyString(args.timezone)?.trim()),
     };
 
     if (isApiNativeQueryFormat(format)) {
@@ -91,3 +93,22 @@ export const queryCommand = defineCommand({
     await writeQueryOutput(result, sink, { ...output, outputPath });
   },
 });
+
+// The lakehouse session runs in UTC unless the request names a time zone.
+// Validate locally so a typo fails before the request, and send the canonical
+// IANA spelling (europe/paris becomes Europe/Paris). Intl also accepts UTC
+// offsets such as +01:00, which the lakehouse rejects, so refuse those here.
+function parseTimezone(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const invalid = new CliError(
+    `Unknown time zone: ${value}. Pass an IANA name, e.g. --timezone Europe/Paris.`
+  );
+  if (/^[+-]/.test(value)) throw invalid;
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: value,
+    }).resolvedOptions().timeZone;
+  } catch {
+    throw invalid;
+  }
+}

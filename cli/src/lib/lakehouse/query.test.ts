@@ -304,6 +304,7 @@ describe('buildLakehouseQueryRequest', () => {
         dialect: 'snowflake',
         catalog: 'analytics',
         schema: 'main',
+        timezone: 'Europe/Paris',
       },
       false
     );
@@ -317,6 +318,7 @@ describe('buildLakehouseQueryRequest', () => {
       dialect: 'snowflake',
       catalog: 'analytics',
       schema: 'main',
+      timezone: 'Europe/Paris',
     });
   });
 });

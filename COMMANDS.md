@@ -938,6 +938,7 @@ altertable query list|show|top|cancel
 | `--dialect <DIALECT>` | Source SQL dialect to transpile from (server default: DuckDB) |
 | `--catalog <CATALOG>` | Catalog name (optional; can also come from the session) |
 | `--schema <SCHEMA>` | Schema name (optional; can also come from the session) |
+| `--timezone <TIMEZONE>` | IANA time zone for the query session, e.g. Europe/Paris (server default: UTC) |
 | `--output <OUTPUT>` | Write result bytes/text to this path instead of stdout |
 | `--query-id <QUERY-ID>` | Optional stable query id |
 | `--session-id <SESSION-ID>` | Optional session id |
@@ -957,6 +958,7 @@ altertable query "SELECT id, email, plan FROM analytics.main.users LIMIT 10"
 altertable query "SELECT event, timestamp FROM analytics.main.events ORDER BY timestamp DESC LIMIT 10" --json
 altertable query "SELECT 1" --format csv --output results.csv
 altertable query @report.sql --format csv --output results.csv
+altertable query "SELECT date_trunc('day', now())" --timezone Europe/Paris
 altertable query list
 altertable query show <query-id>
 altertable query top --watch

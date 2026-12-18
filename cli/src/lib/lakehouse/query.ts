@@ -21,6 +21,7 @@ export type LakehouseQueryInput = {
   dialect?: string;
   catalog?: string;
   schema?: string;
+  timezone?: string;
   httpOptions?: { readTimeoutMs?: number };
 };
 
@@ -33,6 +34,7 @@ function buildQueryPayload(input: LakehouseQueryInput): Record<string, string> {
   if (input.dialect) payload.dialect = input.dialect;
   if (input.catalog) payload.catalog = input.catalog;
   if (input.schema) payload.schema = input.schema;
+  if (input.timezone) payload.timezone = input.timezone;
   return payload;
 }
 
