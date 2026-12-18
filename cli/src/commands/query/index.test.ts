@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -120,6 +120,48 @@ describe('query command', () => {
       compute_size: 'AUTO',
     });
   });
+
+  test('sends the session time zone in its canonical IANA spelling', async () => {
+    workspace.writeMocks([
+      { urlPattern: '/query', method: 'POST', body: QUERY_RESPONSE },
+    ]);
+
+    await runCommandWithTestRuntime([
+      'query',
+      'SELECT 1',
+      '--timezone',
+      'europe/paris',
+    ]);
+
+    expect(JSON.parse(workspace.readPayloads()[0] ?? '')).toEqual({
+      statement: 'SELECT 1',
+      compute_size: 'AUTO',
+      timezone: 'Europe/Paris',
+    });
+  });
+
+  test.each(['Mars/Olympus', '+01:00'])(
+    'rejects %s as a time zone before sending a request',
+    async timezone => {
+      workspace.writeMocks([]);
+
+      const error = await runCommandWithTestRuntime([
+        'query',
+        'SELECT 1',
+        '--timezone',
+        timezone,
+      ]).then(
+        () => undefined,
+        (thrown: unknown) => thrown
+      );
+
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toBe(
+        `Unknown time zone: ${timezone}. Pass an IANA name, e.g. --timezone Europe/Paris.`
+      );
+      expect(existsSync(join(workspace.home, 'http.log'))).toBe(false);
+    }
+  );
 
   test('streams API-native csv bytes instead of client-rendered CSV', async () => {
     const apiCsv = 'id,name\n9,from-api\n';
