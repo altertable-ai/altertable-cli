@@ -1686,6 +1686,16 @@
               "values": []
             },
             {
+              "name": "timezone",
+              "aliases": [],
+              "type": "string",
+              "description": "IANA time zone for the query session, e.g. Europe/Paris (server default: UTC)",
+              "required": false,
+              "repeatable": false,
+              "scope": "command",
+              "values": []
+            },
+            {
               "name": "output",
               "aliases": [],
               "type": "string",
@@ -1736,6 +1746,7 @@
             "altertable query \"SELECT event, timestamp FROM analytics.main.events ORDER BY timestamp DESC LIMIT 10\" --json",
             "altertable query \"SELECT 1\" --format csv --output results.csv",
             "altertable query @report.sql --format csv --output results.csv",
+            "altertable query \"SELECT date_trunc('day', now())\" --timezone Europe/Paris",
             "altertable query list",
             "altertable query show <query-id>",
             "altertable query top --watch"

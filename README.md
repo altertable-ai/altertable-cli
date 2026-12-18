@@ -392,6 +392,7 @@ altertable query "SELECT id, email, plan FROM analytics.main.users LIMIT 100" --
 # Request options
 altertable query "SELECT 1" --compute-size M
 altertable query "SELECT * FROM users" --catalog analytics --schema main --dialect snowflake
+altertable query "SELECT date_trunc('day', now())" --timezone Europe/Paris
 
 # Long results — pipe through a pager
 altertable query "SELECT * FROM analytics.main.orders ORDER BY created_at DESC" --pager always
@@ -404,7 +405,7 @@ altertable --json query "SELECT 1"
 altertable --agent query "SELECT 1"
 ```
 
-Human output is the default and respects `--layout auto|table|line`, `--columns`, `--max-width`, and `--pager auto|always|never`. Use `--format csv|jsonl|parquet` to stream those encodings from the lakehouse API, `--format markdown` for CLI-rendered markdown, or the global `--json`/`--agent` flags for structured JSON. API-native formats cannot be combined with `--json`/`--agent` or layout/pager flags. `--output` writes to a file (stdout by default). `--compute-size` defaults to `AUTO` (omitted with `--session-id` unless set explicitly).
+Human output is the default and respects `--layout auto|table|line`, `--columns`, `--max-width`, and `--pager auto|always|never`. Use `--format csv|jsonl|parquet` to stream those encodings from the lakehouse API, `--format markdown` for CLI-rendered markdown, or the global `--json`/`--agent` flags for structured JSON. API-native formats cannot be combined with `--json`/`--agent` or layout/pager flags. `--output` writes to a file (stdout by default). `--compute-size` defaults to `AUTO` (omitted with `--session-id` unless set explicitly). `--timezone` sets the session time zone to an IANA name such as `Europe/Paris`; without it, the session runs in UTC.
 
 Set display defaults in `~/.config/altertable/config`:
 

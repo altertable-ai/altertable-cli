@@ -32,6 +32,11 @@ export const queryRunArgs = defineArguments({
     type: 'string',
     description: 'Schema name (optional; can also come from the session)',
   },
+  timezone: {
+    type: 'string',
+    description:
+      'IANA time zone for the query session, e.g. Europe/Paris (server default: UTC)',
+  },
   output: {
     type: 'string',
     description: 'Write result bytes/text to this path instead of stdout',
