@@ -1,11 +1,10 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { recommendedDataAppVersion } from '@/commands/app/lib/package.ts';
 import { loadDataAppPayload } from '@/commands/app/lib/payload.ts';
-import { runAppCommand } from '@/commands/app/lib/run.ts';
+import { captureBun, runAppCommands } from '@/commands/app/lib/run.ts';
 import { configDir } from '@/lib/config-files.ts';
-import { copyProcessEnv } from '@/lib/env.ts';
 import { ConfigurationError } from '@/lib/errors.ts';
 
 export type AppManifest = {
@@ -14,43 +13,30 @@ export type AppManifest = {
   appearance?: unknown;
 };
 
-/** Parse literals in the pinned tooling process, without evaluating app code. */
-export async function extractAppManifest(source: string): Promise<AppManifest> {
-  const dataAppPayload = await loadDataAppPayload();
-  const directory = filePreviewDirectory(
-    recommendedDataAppVersion(dataAppPayload)
-  );
-  await mkdir(directory, { recursive: true });
-  await Promise.all(
-    Object.entries(dataAppPayload.filePreview).map(([name, content]) =>
-      writeFile(join(directory, name), content)
-    )
-  );
-  if ((await runAppCommand('install-frozen', directory)) !== 0) {
-    throw new ConfigurationError('Could not install the file preview runtime.');
+/** Reads the declaration of a local data app project. */
+export async function readAppManifest(directory: string): Promise<AppManifest> {
+  try {
+    const source = await readFile(join(directory, 'app.ts'), 'utf8');
+    return await extractAppManifest(source, await installFilePreview());
+  } catch (cause) {
+    throw new ConfigurationError(
+      `Cannot read a valid app.ts in ${directory}.`,
+      { cause }
+    );
   }
+}
 
+/** Parse literals in the pinned tooling process, without evaluating app code. */
+export async function extractAppManifest(
+  source: string,
+  previewDirectory: string
+): Promise<AppManifest> {
   // Run the compiler in the installed preview project, outside the CLI bundle.
-  const env = copyProcessEnv();
-  for (const key of Object.keys(env)) {
-    if (key.startsWith('ALTERTABLE_')) delete env[key];
-  }
-  env.BUN_BE_BUN = '1';
-  const child = Bun.spawn(
-    [process.execPath, join(directory, 'extract-manifest.js')],
-    {
-      cwd: directory,
-      env,
-      stdin: new Blob([source]),
-      stdout: 'pipe',
-      stderr: 'pipe',
-    }
+  const { stdout, stderr, exitCode } = await captureBun(
+    [join(previewDirectory, 'extract-manifest.js')],
+    previewDirectory,
+    source
   );
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
   if (exitCode !== 0) {
     throw new ConfigurationError(
       `Could not extract the data app manifest.\n${stderr.trim()}`
@@ -74,6 +60,19 @@ export async function extractAppManifest(source: string): Promise<AppManifest> {
   return manifest as AppManifest;
 }
 
-export function filePreviewDirectory(version: string): string {
-  return join(configDir(), 'data-app-dev', version);
+/** Prepares the project that previews single-file apps, and returns its path. */
+export async function installFilePreview(): Promise<string> {
+  const dataAppPayload = await loadDataAppPayload();
+  const version = recommendedDataAppVersion(dataAppPayload);
+  const directory = join(configDir(), 'data-app-dev', version);
+  await mkdir(directory, { recursive: true });
+  await Promise.all(
+    Object.entries(dataAppPayload.filePreview).map(([name, content]) =>
+      writeFile(join(directory, name), content)
+    )
+  );
+  if ((await runAppCommands(directory, ['install-frozen'])) !== 0) {
+    throw new ConfigurationError('Could not install the file preview runtime.');
+  }
+  return directory;
 }

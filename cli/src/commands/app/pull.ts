@@ -2,9 +2,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 import {
-  buildDataAppHttpRequest,
   dataAppSlug,
-  type PublishedDataApp,
+  sendDataAppRequest,
+  type RemoteDataApp,
 } from '@/commands/app/lib/remote.ts';
 import { nonEmptyString } from '@/lib/args.ts';
 import { requireManagementPlane } from '@/lib/auth.ts';
@@ -12,8 +12,6 @@ import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { CliError, HttpError, isErrnoError } from '@/lib/errors.ts';
 import type { ExecutionContext } from '@/lib/execution-context.ts';
-import { sendHttp } from '@/lib/http-request.ts';
-import { parseApiJson } from '@/lib/parse-api-json.ts';
 import { span } from '@/ui/document.ts';
 import { renderDisplayText } from '@/ui/terminal/styles.ts';
 
@@ -88,15 +86,9 @@ async function fetchDataApp(
   env: string,
   slug: string,
   execution: ExecutionContext
-): Promise<PublishedDataApp> {
+): Promise<RemoteDataApp> {
   try {
-    const response = parseApiJson(
-      await sendHttp(
-        buildDataAppHttpRequest(env, 'GET', `/data_apps/${slug}`),
-        execution
-      )
-    ) as { data_app?: PublishedDataApp };
-    return response.data_app ?? {};
+    return await sendDataAppRequest(env, 'GET', `/${slug}`, execution);
   } catch (error) {
     if (error instanceof HttpError && error.status === 404) {
       throw new HttpError({

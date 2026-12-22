@@ -50,7 +50,7 @@ async function snapshot(directory: string) {
 }
 
 async function expectUpgradeFailure(
-  operation: () => Promise<boolean>,
+  operation: () => Promise<unknown>,
   message: string
 ) {
   const failure = await operation().catch((error: unknown) => error);
@@ -92,7 +92,7 @@ async function resolveLock(directory: string) {
 test('an exact current pin is a no-op', async () => {
   const directory = await fixture();
   const before = await snapshot(directory);
-  expect(await upgradeApp(directory)).toBe(false);
+  expect(await upgradeApp(directory)).toMatchObject({ upgraded: false });
   expect(await snapshot(directory)).toEqual(before);
 });
 
@@ -229,7 +229,7 @@ test('a newer installed package is never downgraded', async () => {
     })
   );
   const before = await snapshot(directory);
-  expect(await upgradeApp(directory)).toBe(false);
+  expect(await upgradeApp(directory)).toMatchObject({ upgraded: false });
   expect(await snapshot(directory)).toEqual(before);
 });
 
@@ -273,7 +273,7 @@ test('upgrade pins every declared split package and preserves dependency placeme
         );
       },
     })
-  ).toBe(true);
+  ).toMatchObject({ upgraded: true });
   const next = JSON.parse(
     await readFile(join(directory, 'package.json'), 'utf8')
   );
@@ -320,7 +320,7 @@ test('failed split-package resolution rolls back even when core resolves correct
           );
         },
       }),
-    'tested @altertable/data-app-react version'
+    'does not resolve the declared @altertable/data-app-react package'
   );
   expect(await snapshot(directory)).toEqual(before);
 });
@@ -339,7 +339,7 @@ test('a newer optional split package prevents a partial upgrade', async () => {
   ];
   await writeFile(join(directory, 'bun.lock'), JSON.stringify(lock));
   const before = await snapshot(directory);
-  expect(await upgradeApp(directory)).toBe(false);
+  expect(await upgradeApp(directory)).toMatchObject({ upgraded: false });
   expect(await snapshot(directory)).toEqual(before);
 });
 
@@ -372,7 +372,7 @@ test('portable-only upgrades do not add React or local-server packages', async (
         );
       },
     })
-  ).toBe(true);
+  ).toMatchObject({ upgraded: true });
   expect(
     JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'))
       .dependencies

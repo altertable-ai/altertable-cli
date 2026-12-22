@@ -1,20 +1,21 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
+import { defineArguments } from '@/lib/command.ts';
 import { copyProcessEnv } from '@/lib/env.ts';
-import { CliError, ConfigurationError } from '@/lib/errors.ts';
+import { CliError, ConfigurationError, EXIT_GENERIC } from '@/lib/errors.ts';
+import { isRecord } from '@/lib/object.ts';
 
-export type AppScript = 'typecheck' | 'lint' | 'format:check' | 'dev' | 'build';
-export type AppCommand = 'install' | 'install-frozen' | AppScript;
+export const appDirectoryArgs = defineArguments({
+  dir: {
+    type: 'string',
+    description: 'App directory (default: current directory).',
+  },
+});
 
-export function appDirectory(value: unknown): string {
-  if (
-    value !== undefined &&
-    (typeof value !== 'string' || value.length === 0)
-  ) {
-    throw new CliError('--dir requires a directory path.');
-  }
-  return value === undefined ? process.cwd() : resolve(value);
+export function appDirectory(dir: string | undefined): string {
+  if (dir === '') throw new CliError('--dir requires a directory path.');
+  return resolve(dir ?? '.');
 }
 
 export function assertAppOutputMode(json: boolean, agent: boolean): void {
@@ -24,6 +25,8 @@ export function assertAppOutputMode(json: boolean, agent: boolean): void {
     );
   }
 }
+
+type AppScript = 'typecheck' | 'lint' | 'format:check' | 'dev' | 'build';
 
 export function requireAppScripts(
   directory: string,
@@ -39,50 +42,43 @@ export function requireAppScripts(
       `Cannot read a valid package.json in ${directory}.`
     );
   }
-  const scripts =
-    typeof packageJson === 'object' &&
-    packageJson !== null &&
-    'scripts' in packageJson
-      ? packageJson.scripts
-      : undefined;
-  if (typeof scripts !== 'object' || scripts === null) {
+  const scripts = isRecord(packageJson) && packageJson.scripts;
+  if (!isRecord(scripts)) {
     throw new ConfigurationError(
       `Data app in ${directory} needs scripts in package.json.`
     );
   }
-  for (const script of required) {
-    if (typeof (scripts as Record<string, unknown>)[script] !== 'string') {
-      throw new ConfigurationError(
-        `Data app in ${directory} needs a "${script}" script in package.json.`
-      );
-    }
+  const missing = required.find(script => typeof scripts[script] !== 'string');
+  if (missing !== undefined) {
+    throw new ConfigurationError(
+      `Data app in ${directory} needs a "${missing}" script in package.json.`
+    );
   }
 }
 
-export async function runAppCommand(
+type AppCommand = 'install' | 'install-frozen' | AppScript;
+
+/** Runs commands in order and returns the CLI exit code, stopping at a failure. */
+export async function runAppCommands(
+  directory: string,
+  commands: readonly AppCommand[],
+  environment?: Record<string, string>
+): Promise<number> {
+  for (const command of commands) {
+    const exitCode = await runAppCommand(command, directory, environment);
+    if (exitCode !== 0) return EXIT_GENERIC;
+  }
+  return 0;
+}
+
+async function runAppCommand(
   command: AppCommand,
   directory: string,
-  appEnvironment?: Record<string, string>,
-  signal?: AbortSignal
+  environment?: Record<string, string>
 ): Promise<number> {
-  const env = copyProcessEnv();
-  for (const key of Object.keys(env)) {
-    if (key.startsWith('ALTERTABLE_')) delete env[key];
-  }
-  Object.assign(env, appEnvironment);
-  // Native CLI executables contain Bun. This makes the executable run Bun's
-  // command and supports `bun` calls inside the project's scripts.
-  env.BUN_BE_BUN = '1';
-
-  const arguments_ =
-    command === 'install'
-      ? ['install']
-      : command === 'install-frozen'
-        ? ['install', '--frozen-lockfile']
-        : ['run', command];
-  const child = Bun.spawn([process.execPath, ...arguments_], {
+  const child = Bun.spawn([process.execPath, ...bunArguments(command)], {
     cwd: directory,
-    env,
+    env: appEnvironment(environment),
     stdin: 'inherit',
     stdout: 'inherit',
     stderr: 'inherit',
@@ -95,13 +91,53 @@ export async function runAppCommand(
   }
   process.on('SIGINT', interrupt);
   process.on('SIGTERM', terminate);
-  signal?.addEventListener('abort', terminate, { once: true });
-  if (signal?.aborted) terminate();
   try {
     return await child.exited;
   } finally {
     process.off('SIGINT', interrupt);
     process.off('SIGTERM', terminate);
-    signal?.removeEventListener('abort', terminate);
   }
+}
+
+function bunArguments(command: AppCommand): string[] {
+  if (command === 'install') return ['install'];
+  if (command === 'install-frozen') return ['install', '--frozen-lockfile'];
+  return ['run', command];
+}
+
+/** Runs Bun in an app directory and collects its output. */
+export async function captureBun(
+  arguments_: readonly string[],
+  directory: string,
+  input = ''
+): Promise<{ stdout: string; stderr: string; exitCode: number }> {
+  const child = Bun.spawn([process.execPath, ...arguments_], {
+    cwd: directory,
+    env: appEnvironment(),
+    stdin: new Blob([input]),
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  return { stdout, stderr, exitCode };
+}
+
+/** App code sees no Altertable setting or credential except those passed here. */
+export function appEnvironment(
+  environment: Record<string, string> = {}
+): NodeJS.ProcessEnv {
+  const inherited = Object.entries(copyProcessEnv()).filter(
+    ([key]) => !key.startsWith('ALTERTABLE_')
+  );
+  return {
+    ...Object.fromEntries(inherited),
+    ...environment,
+    // Native CLI executables contain Bun. This makes the executable run Bun's
+    // command and supports `bun` calls inside the project's scripts.
+    BUN_BE_BUN: '1',
+  };
 }

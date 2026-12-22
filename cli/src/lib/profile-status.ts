@@ -1,4 +1,4 @@
-import { errorMessage } from '@/lib/errors.ts';
+import { ConfigurationError, errorMessage } from '@/lib/errors.ts';
 import type { ExecutionContext } from '@/lib/execution-context.ts';
 import { sendHttp } from '@/lib/http-request.ts';
 import { buildLakehouseVerifyRequest } from '@/lib/lakehouse/query.ts';
@@ -85,6 +85,15 @@ export async function configureVerify(
   }
 
   return result;
+}
+
+/** Verifies credentials before work that is slow or hard to diagnose without them. */
+export async function requireVerifiedPlanes(
+  planes: ConfigureAuthPlane[],
+  execution: ExecutionContext
+): Promise<void> {
+  const { errors } = await configureVerify(planes, execution);
+  if (errors[0]) throw new ConfigurationError(errors[0].message);
 }
 
 export function formatConfigureVerifyRemediation(

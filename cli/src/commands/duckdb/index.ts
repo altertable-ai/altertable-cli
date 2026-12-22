@@ -10,14 +10,8 @@ import { defineCommand } from '@/lib/command.ts';
 import { readEnv } from '@/lib/env.ts';
 import { ConfigurationError } from '@/lib/errors.ts';
 import type { ExecutionContext } from '@/lib/execution-context.ts';
-import {
-  fetchManagementCatalogRows,
-  type CatalogRow,
-} from '@/lib/management/catalogs.ts';
-import {
-  configureVerify,
-  type ConfigureAuthPlane,
-} from '@/lib/profile-status.ts';
+import { fetchManagementCatalogRows } from '@/lib/management/catalogs.ts';
+import { requireVerifiedPlanes } from '@/lib/profile-status.ts';
 
 export const duckdbCommand = defineCommand({
   metadata: {
@@ -34,31 +28,69 @@ export const duckdbCommand = defineCommand({
       required: false,
     },
   },
-  run: ({ args, execution }) =>
-    runDuckdb({ catalog: nonEmptyString(args.catalog) }, execution),
+  async run({ args, execution }) {
+    const duckdb = Bun.which('duckdb', { PATH: readEnv('PATH') });
+    if (!duckdb) {
+      throw new ConfigurationError(
+        'duckdb is not installed. Install it from https://duckdb.org/install/ and try again.'
+      );
+    }
+    const catalog = nonEmptyString(args.catalog);
+    const { credentials, catalogs } = catalog
+      ? await planSingleCatalog(catalog, execution)
+      : await planAllCatalogs(execution);
+    const result = spawnSync(
+      duckdb,
+      ['-cmd', attachScript(credentials, catalogs)],
+      { stdio: 'inherit' }
+    );
+    if (result.error) {
+      throw new ConfigurationError(
+        `Failed to launch duckdb: ${result.error.message}`
+      );
+    }
+  },
 });
 
-function escapeSql(value: string): string {
-  return value.replaceAll("'", "''");
+type AttachPlan = { credentials: LakehouseBasicAuthPair; catalogs: string[] };
+
+// Attaching one named catalog needs only lakehouse credentials; the catalog is
+// not validated against the management API and a typo surfaces from DuckDB.
+async function planSingleCatalog(
+  catalog: string,
+  execution: ExecutionContext
+): Promise<AttachPlan> {
+  await requireVerifiedPlanes(['lakehouse'], execution);
+  return {
+    credentials: getLakehouseCredentialPair(execution.profile),
+    catalogs: [catalog],
+  };
 }
 
-function quoteIdentifier(value: string): string {
-  return `"${value.replaceAll('"', '""')}"`;
+async function planAllCatalogs(
+  execution: ExecutionContext
+): Promise<AttachPlan> {
+  const env = requireManagementPlane(execution.profile, {
+    requirement:
+      'Attaching all catalogs requires the management API to list them',
+    alternative:
+      'attach a single catalog directly: altertable duckdb <catalog>',
+  });
+  await requireVerifiedPlanes(['management', 'lakehouse'], execution);
+  const rows = await fetchManagementCatalogRows(env, execution);
+  const catalogs = new Set(rows.map(row => row.catalog).filter(Boolean));
+  if (catalogs.size === 0) {
+    throw new ConfigurationError('No catalogs found in this environment.');
+  }
+  return {
+    credentials: getLakehouseCredentialPair(execution.profile),
+    catalogs: [...catalogs],
+  };
 }
 
-function attachStatement(
+function attachScript(
   credentials: LakehouseBasicAuthPair,
-  catalog: string
-): string {
-  const connection = `user=${escapeSql(credentials.user)} password=${escapeSql(credentials.password)} catalog=${escapeSql(catalog)}`;
-  return `ATTACH
-'${connection}'
-AS ${quoteIdentifier(catalog)} (TYPE ALTERTABLE);`;
-}
-
-function buildDuckdbAttachSnippet(
-  credentials: LakehouseBasicAuthPair,
-  catalogs: string[]
+  catalogs: readonly string[]
 ): string {
   return [
     'INSTALL altertable FROM community;',
@@ -67,90 +99,12 @@ function buildDuckdbAttachSnippet(
   ].join('\n');
 }
 
-function availableCatalogs(rows: CatalogRow[]): string[] {
-  const available = [
-    ...new Set(
-      rows.map(row => row.catalog).filter(catalog => catalog.length > 0)
-    ),
-  ];
-  if (available.length === 0) {
-    throw new ConfigurationError('No catalogs found in this environment.');
-  }
-  return available;
-}
-
-async function verifyConfiguredPlanes(
-  planes: ConfigureAuthPlane[],
-  execution: ExecutionContext
-): Promise<void> {
-  const verify = await configureVerify(planes, execution);
-  const failedPlane = verify.configured.find(plane => !verify.verified[plane]);
-  if (failedPlane) {
-    const detail = verify.errors.find(
-      error => error.plane === failedPlane
-    )?.message;
-    throw new ConfigurationError(
-      detail ?? `${failedPlane} credentials verification failed.`
-    );
-  }
-}
-
-type DuckdbAttachPlan = {
-  credentials: LakehouseBasicAuthPair;
-  catalogs: string[];
-};
-
-// Attaching one named catalog needs only lakehouse credentials; the catalog is
-// not validated against the management API and a typo surfaces from DuckDB.
-async function duckdbAttachSingleCatalog(
-  catalog: string,
-  execution: ExecutionContext
-): Promise<DuckdbAttachPlan> {
-  await verifyConfiguredPlanes(['lakehouse'], execution);
-  return {
-    credentials: getLakehouseCredentialPair(execution.profile),
-    catalogs: [catalog],
-  };
-}
-
-async function duckdbAttachAll(
-  execution: ExecutionContext
-): Promise<DuckdbAttachPlan> {
-  const managementEnv = requireManagementPlane(execution.profile, {
-    requirement:
-      'Attaching all catalogs requires the management API to list them',
-    alternative:
-      'attach a single catalog directly: altertable duckdb <catalog>',
-  });
-  await verifyConfiguredPlanes(['management', 'lakehouse'], execution);
-  const credentials = getLakehouseCredentialPair(execution.profile);
-  const rows = await fetchManagementCatalogRows(managementEnv, execution);
-  return { credentials, catalogs: availableCatalogs(rows) };
-}
-
-type DuckdbInput = { catalog: string | undefined };
-
-async function runDuckdb(
-  input: DuckdbInput,
-  execution: ExecutionContext
-): Promise<void> {
-  const duckdb = Bun.which('duckdb', { PATH: readEnv('PATH') });
-  if (!duckdb) {
-    throw new ConfigurationError(
-      'duckdb is not installed. Install it from https://duckdb.org/install/ and try again.'
-    );
-  }
-
-  const plan =
-    input.catalog === undefined
-      ? await duckdbAttachAll(execution)
-      : await duckdbAttachSingleCatalog(input.catalog, execution);
-
-  const snippet = buildDuckdbAttachSnippet(plan.credentials, plan.catalogs);
-  const result = spawnSync(duckdb, ['-cmd', snippet], { stdio: 'inherit' });
-  if (result.error) {
-    throw new ConfigurationError(
-      `Failed to launch duckdb: ${result.error.message}`
-    );
-  }
+function attachStatement(
+  { user, password }: LakehouseBasicAuthPair,
+  catalog: string
+): string {
+  const connection = `user=${user} password=${password} catalog=${catalog}`;
+  return `ATTACH
+'${connection.replaceAll("'", "''")}'
+AS "${catalog.replaceAll('"', '""')}" (TYPE ALTERTABLE);`;
 }

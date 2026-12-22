@@ -51,7 +51,7 @@ describe("altertable catalog", () => {
     expect(await workspace.readHttpLog()).not.toContain("METHOD=");
   });
 
-  test("list calls databases then connections and renders databases first", async () => {
+  test("list requests databases and connections and renders databases first", async () => {
     await workspace.setupHttpLog();
     await workspace.setupMockHttp(catalogsMock());
 
@@ -59,7 +59,11 @@ describe("altertable catalog", () => {
     const urls = await workspace.httpLogValues("URL");
 
     expect(result.exitCode).toBe(0);
-    expect(urls.findIndex((url) => url.endsWith("/databases"))).toBeLessThan(urls.findIndex((url) => url.endsWith("/connections")));
+    // The requests run at the same time, so their order in the log varies.
+    expect(urls.toSorted()).toEqual([
+      "https://app.altertable.ai/rest/v1/environments/production/connections",
+      "https://app.altertable.ai/rest/v1/environments/production/databases",
+    ]);
     expect(result.stdout).toMatch(/SLUG\s+NAME\s+ENGINE\s+CATALOG\s+TYPE/);
     expect(result.stdout.indexOf("warehouse")).toBeLessThan(result.stdout.indexOf("app-replica"));
   });
@@ -99,6 +103,7 @@ describe("altertable catalog", () => {
   test("list hard-fails when a management request fails", async () => {
     await workspace.setupMockHttp([
       jsonMock("GET", "/environments/production/databases", { error: { code: "not_found" } }, 404),
+      jsonMock("GET", "/environments/production/connections", { connections: [] }),
     ]);
 
     const result = await workspace.runCommand("altertable catalog");

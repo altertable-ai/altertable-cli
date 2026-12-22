@@ -1,17 +1,14 @@
 import {
-  buildDataAppHttpRequest,
   dataAppSlug,
-  readRequiredFile,
-  type RemoteDataAppPayload,
-  type PublishedDataApp,
+  sendDataAppRequest,
+  type DataAppPayload,
 } from '@/commands/app/lib/remote.ts';
+import { readAppSource } from '@/commands/app/lib/source.ts';
 import { nonEmptyString } from '@/lib/args.ts';
 import { requireManagementPlane } from '@/lib/auth.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { CliError } from '@/lib/errors.ts';
-import { sendHttp } from '@/lib/http-request.ts';
-import { parseApiJson } from '@/lib/parse-api-json.ts';
 
 export const appUpdateCommand = defineCommand({
   metadata: {
@@ -46,19 +43,24 @@ export const appUpdateCommand = defineCommand({
       requirement: 'Updating a data app requires the management API',
     });
     const slug = dataAppSlug(args.slug);
-    const body = await updatePayload(args);
-    if (Object.keys(body).length === 0) {
+    const file = nonEmptyString(args.file);
+    const payload: DataAppPayload = {
+      title: nonEmptyString(args.title),
+      description: nonEmptyString(args.description),
+      index_tsx: file && (await readAppSource(file)),
+    };
+    if (Object.values(payload).every(value => value === undefined)) {
       throw new CliError(
         'Provide at least one of --title, --description, or --file.'
       );
     }
-    const response = parseApiJson(
-      await sendHttp(
-        buildDataAppHttpRequest(env, 'PATCH', `/data_apps/${slug}`, body),
-        execution
-      )
-    ) as { data_app?: PublishedDataApp };
-    const dataApp = response.data_app ?? {};
+    const dataApp = await sendDataAppRequest(
+      env,
+      'PATCH',
+      `/${slug}`,
+      execution,
+      payload
+    );
     await writeCommandOutput(
       {
         kind: 'normalized',
@@ -69,19 +71,3 @@ export const appUpdateCommand = defineCommand({
     );
   },
 });
-
-async function updatePayload(args: {
-  title?: string;
-  description?: string;
-  file?: string;
-}): Promise<RemoteDataAppPayload> {
-  const body: RemoteDataAppPayload = {};
-  const title = nonEmptyString(args.title);
-  const description = nonEmptyString(args.description);
-  const file = nonEmptyString(args.file);
-  if (title !== undefined) body.title = title;
-  if (description !== undefined) body.description = description;
-  if (file !== undefined)
-    body.index_tsx = await readRequiredFile(file, 'source');
-  return body;
-}

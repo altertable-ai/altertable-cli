@@ -1,42 +1,35 @@
-import { readFile } from 'node:fs/promises';
+import { CliError } from '@/lib/errors.ts';
+import type { ExecutionContext } from '@/lib/execution-context.ts';
+import { sendHttp } from '@/lib/http-request.ts';
+import { parseApiJson } from '@/lib/parse-api-json.ts';
 
-import { CliError, EXIT_VALIDATION } from '@/lib/errors.ts';
-import type { HttpRequest } from '@/lib/http-request.ts';
-
-export type RemoteDataAppPayload = {
+export type DataAppPayload = {
   title?: string;
   description?: string;
   index_tsx?: string;
 };
 
-export type ValidationDiagnostic = {
-  message?: string;
-  line?: number | null;
-  column?: number | null;
-  source?: string;
-};
+export type RemoteDataApp = DataAppPayload & { slug?: string; url?: string };
 
-export type ValidateDataAppResponse = {
-  errors?: ValidationDiagnostic[];
-  warnings?: ValidationDiagnostic[];
-};
-
-export type PublishedDataApp = {
-  slug?: string;
-  url?: string;
-  title?: string;
-  index_tsx?: string;
-};
-
-export async function readRequiredFile(
+/** Sends a request to a `/data_apps` endpoint that answers with one data app. */
+export async function sendDataAppRequest(
+  env: string,
+  method: 'GET' | 'POST' | 'PATCH',
   path: string,
-  label: string
-): Promise<string> {
-  try {
-    return await readFile(path, 'utf8');
-  } catch (error) {
-    throw new CliError(`Could not read ${label}: ${path}`, { cause: error });
-  }
+  execution: ExecutionContext,
+  payload?: DataAppPayload
+): Promise<RemoteDataApp> {
+  const body = await sendHttp(
+    {
+      plane: 'management',
+      method,
+      endpoint: `/environments/${env}/data_apps${path}`,
+      json: payload,
+    },
+    execution
+  );
+  const response = parseApiJson(body) as { data_app?: RemoteDataApp };
+  return response.data_app ?? {};
 }
 
 export function dataAppSlug(slug: string): string {
@@ -44,61 +37,4 @@ export function dataAppSlug(slug: string): string {
     throw new CliError('Provide a data app slug, e.g. APP-1.');
   }
   return slug;
-}
-
-export function buildDataAppHttpRequest(
-  env: string,
-  method: string,
-  path: string,
-  body?: RemoteDataAppPayload
-): HttpRequest {
-  return {
-    plane: 'management',
-    method,
-    endpoint: `/environments/${env}${path}`,
-    ...(body !== undefined && { json: body }),
-  };
-}
-
-export function validationHasErrors(
-  response: ValidateDataAppResponse
-): boolean {
-  return Array.isArray(response.errors) && response.errors.length > 0;
-}
-
-export function formatValidationSummary(
-  response: ValidateDataAppResponse
-): string {
-  const errors = response.errors ?? [];
-  const warnings = response.warnings ?? [];
-  if (errors.length === 0 && warnings.length === 0) {
-    return 'Data app is valid.';
-  }
-  const lines: string[] = [];
-  for (const error of errors) {
-    lines.push(formatDiagnostic('error', error));
-  }
-  for (const warning of warnings) {
-    lines.push(formatDiagnostic('warning', warning));
-  }
-  return lines.join('\n');
-}
-
-export function validationExitCode(response: ValidateDataAppResponse): number {
-  return validationHasErrors(response) ? EXIT_VALIDATION : 0;
-}
-
-function formatDiagnostic(
-  kind: 'error' | 'warning',
-  diagnostic: ValidationDiagnostic
-): string {
-  const location =
-    diagnostic.line === undefined || diagnostic.line === null
-      ? ''
-      : diagnostic.column === undefined || diagnostic.column === null
-        ? `:${diagnostic.line}`
-        : `:${diagnostic.line}:${diagnostic.column}`;
-  const source =
-    diagnostic.source === undefined ? '' : ` [${diagnostic.source}]`;
-  return `${kind}${source}${location}: ${diagnostic.message ?? 'unknown'}`;
 }

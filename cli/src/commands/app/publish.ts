@@ -1,14 +1,9 @@
-import {
-  buildDataAppHttpRequest,
-  readRequiredFile,
-  type PublishedDataApp,
-} from '@/commands/app/lib/remote.ts';
+import { sendDataAppRequest } from '@/commands/app/lib/remote.ts';
+import { readAppSource } from '@/commands/app/lib/source.ts';
 import { nonEmptyString } from '@/lib/args.ts';
 import { requireManagementPlane } from '@/lib/auth.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
-import { sendHttp } from '@/lib/http-request.ts';
-import { parseApiJson } from '@/lib/parse-api-json.ts';
 
 export const appPublishCommand = defineCommand({
   metadata: {
@@ -40,23 +35,16 @@ export const appPublishCommand = defineCommand({
     const env = requireManagementPlane(execution.profile, {
       requirement: 'Publishing a data app requires the management API',
     });
-    const title = args.title;
-    const response = parseApiJson(
-      await sendHttp(
-        buildDataAppHttpRequest(env, 'POST', '/data_apps', {
-          title,
-          index_tsx: await readRequiredFile(args.file, 'source'),
-          description: nonEmptyString(args.description),
-        }),
-        execution
-      )
-    ) as { data_app?: PublishedDataApp };
-    const dataApp = response.data_app ?? {};
+    const dataApp = await sendDataAppRequest(env, 'POST', '', execution, {
+      title: args.title,
+      index_tsx: await readAppSource(args.file),
+      description: nonEmptyString(args.description),
+    });
     await writeCommandOutput(
       {
         kind: 'normalized',
         data: { slug: dataApp.slug, url: dataApp.url },
-        humanText: `Published ${dataApp.title ?? title} (${dataApp.slug ?? ''}).\n${dataApp.url ?? ''}`,
+        humanText: `Published ${dataApp.title ?? args.title} (${dataApp.slug ?? ''}).\n${dataApp.url ?? ''}`,
       },
       sink
     );

@@ -1,25 +1,24 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import {
-  extractAppManifest,
-  type AppManifest,
-} from '@/commands/app/lib/manifest.ts';
+import { readAppManifest } from '@/commands/app/lib/manifest.ts';
 import { requirePublishedDataApp } from '@/commands/app/lib/package.ts';
 import projectCheckScript from '@/commands/app/lib/project-check.js.txt';
 import {
   appDirectory,
+  appDirectoryArgs,
+  appEnvironment,
   assertAppOutputMode,
   requireAppScripts,
-  runAppCommand,
+  runAppCommands,
 } from '@/commands/app/lib/run.ts';
-import { checkAppScope } from '@/commands/app/lib/scope.ts';
+import { assertAppScope } from '@/commands/app/lib/scope.ts';
 import { getLakehouseCredentialPair } from '@/lib/auth.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { resolveApiBase } from '@/lib/config.ts';
-import { copyProcessEnv } from '@/lib/env.ts';
-import { ConfigurationError, EXIT_GENERIC } from '@/lib/errors.ts';
-import { configureVerify } from '@/lib/profile-status.ts';
+import { ConfigurationError } from '@/lib/errors.ts';
+import type { ExecutionContext } from '@/lib/execution-context.ts';
+import { requireVerifiedPlanes } from '@/lib/profile-status.ts';
 
 export const appLintCommand = defineCommand({
   metadata: {
@@ -29,10 +28,7 @@ export const appLintCommand = defineCommand({
     examples: ['altertable app lint', 'altertable app lint --lakehouse'],
   },
   args: {
-    dir: {
-      type: 'string',
-      description: 'App directory (default: current directory).',
-    },
+    ...appDirectoryArgs,
     lakehouse: {
       type: 'boolean',
       description:
@@ -48,53 +44,39 @@ export const appLintCommand = defineCommand({
       'typecheck',
       'build',
     ]);
-    const manifest = await readManifest(directory);
-    if (args.lakehouse) await checkAppScope(directory, execution.profile);
+    const manifest = await readAppManifest(directory);
+    if (args.lakehouse) assertAppScope(manifest.scope, execution.profile);
     await requirePublishedDataApp(directory);
-    if ((await runAppCommand('install-frozen', directory)) !== 0)
-      return { exitCode: EXIT_GENERIC };
-    if ((await runAppCommand('format:check', directory)) !== 0)
-      return { exitCode: EXIT_GENERIC };
-    if ((await runAppCommand('lint', directory)) !== 0)
-      return { exitCode: EXIT_GENERIC };
-    if ((await runAppCommand('typecheck', directory)) !== 0)
-      return { exitCode: EXIT_GENERIC };
+    const checksExitCode = await runAppCommands(directory, [
+      'install-frozen',
+      'format:check',
+      'lint',
+      'typecheck',
+    ]);
+    if (checksExitCode !== 0) return { exitCode: checksExitCode };
     await checkAppProject(directory);
-    if ((await runAppCommand('build', directory)) !== 0)
-      return { exitCode: EXIT_GENERIC };
+    const buildExitCode = await runAppCommands(directory, ['build']);
+    if (buildExitCode !== 0) return { exitCode: buildExitCode };
     await checkClientBundle(directory);
-    if (args.lakehouse) {
-      const verified = await configureVerify(['lakehouse'], execution);
-      if (!verified.verified.lakehouse)
-        throw new ConfigurationError(
-          verified.errors[0]?.message ??
-            'Lakehouse credentials verification failed.'
-        );
-      const credentials = getLakehouseCredentialPair(execution.profile);
-      await checkClientBundle(directory, [credentials.password]);
-      await checkAppProject(directory, {
-        ALTERTABLE_API_BASE: resolveApiBase(execution.profile),
-        ALTERTABLE_LAKEHOUSE_USERNAME: credentials.user,
-        ALTERTABLE_LAKEHOUSE_PASSWORD: credentials.password,
-      });
-    }
+    if (args.lakehouse) await checkLakehouse(directory, execution);
     sink.writeHuman(
       `Checked ${manifest.title}: format, lint, types, operation contracts, build, and client credential scan passed${args.lakehouse ? '; lakehouse operation checks passed' : ''}.`
     );
   },
 });
 
-export async function readManifest(directory: string): Promise<AppManifest> {
-  try {
-    return await extractAppManifest(
-      await readFile(join(directory, 'app.ts'), 'utf8')
-    );
-  } catch (error) {
-    throw new ConfigurationError(
-      `Cannot read a valid app.ts in ${directory}.`,
-      { cause: error }
-    );
-  }
+async function checkLakehouse(
+  directory: string,
+  execution: ExecutionContext
+): Promise<void> {
+  await requireVerifiedPlanes(['lakehouse'], execution);
+  const credentials = getLakehouseCredentialPair(execution.profile);
+  await checkClientBundle(directory, [credentials.password]);
+  await checkAppProject(directory, {
+    ALTERTABLE_API_BASE: resolveApiBase(execution.profile),
+    ALTERTABLE_LAKEHOUSE_USERNAME: credentials.user,
+    ALTERTABLE_LAKEHOUSE_PASSWORD: credentials.password,
+  });
 }
 
 /** Validate app-owned modules in Bun, outside the compiled CLI's module graph. */
@@ -102,12 +84,6 @@ export async function checkAppProject(
   directory: string,
   lakehouseEnvironment?: Record<string, string>
 ): Promise<void> {
-  const env = copyProcessEnv();
-  for (const key of Object.keys(env)) {
-    if (key.startsWith('ALTERTABLE_')) delete env[key];
-  }
-  Object.assign(env, lakehouseEnvironment);
-  env.BUN_BE_BUN = '1';
   const child = Bun.spawn(
     [
       process.execPath,
@@ -118,7 +94,7 @@ export async function checkAppProject(
     ],
     {
       cwd: directory,
-      env,
+      env: appEnvironment(lakehouseEnvironment),
       stdin: 'ignore',
       stdout: 'inherit',
       stderr: 'inherit',
@@ -129,6 +105,9 @@ export async function checkAppProject(
   }
 }
 
+const CREDENTIAL_REFERENCE =
+  /ALTERTABLE_(?:API_BASE|LAKEHOUSE_USERNAME|LAKEHOUSE_PASSWORD|BASIC_AUTH_TOKEN|API_KEY|DATA_PROXY_URL|DATA_PROXY_TOKEN)/;
+
 export async function checkClientBundle(
   directory: string,
   secrets: string[] = []
@@ -136,39 +115,22 @@ export async function checkClientBundle(
   const dist = join(directory, 'dist');
   let files: string[];
   try {
-    files = await readdir(dist);
-  } catch {
-    throw new ConfigurationError('Build did not create dist/.');
+    files = await listFiles(dist);
+  } catch (cause) {
+    throw new ConfigurationError('Build did not create dist/.', { cause });
   }
-  const clientScripts = files.filter(name =>
-    /^index(?:-[\w]+)?\.js$/.test(name)
-  );
-  if (!files.includes('index.html') || !clientScripts.length) {
+  if (
+    !files.includes('index.html') ||
+    !files.some(name => /^index(?:-[\w]+)?\.js$/.test(name))
+  ) {
     throw new ConfigurationError(
       'Build needs dist/index.html and a client JavaScript bundle.'
     );
   }
-  const clientAssets: string[] = [];
-  async function visit(path: string, prefix = '') {
-    for (const entry of await readdir(path, { withFileTypes: true })) {
-      const name = prefix ? `${prefix}/${entry.name}` : entry.name;
-      if (entry.isDirectory()) await visit(join(path, entry.name), name);
-      else if (
-        entry.isFile() &&
-        name !== 'server.js' &&
-        name !== 'server.js.map'
-      )
-        clientAssets.push(name);
-    }
-  }
-  await visit(dist);
-  for (const name of clientAssets) {
+  const serverFiles = ['server.js', 'server.js.map'];
+  for (const name of files.filter(file => !serverFiles.includes(file))) {
     const content = await readFile(join(dist, name), 'utf8');
-    if (
-      /ALTERTABLE_(?:API_BASE|LAKEHOUSE_USERNAME|LAKEHOUSE_PASSWORD|BASIC_AUTH_TOKEN|API_KEY|DATA_PROXY_URL|DATA_PROXY_TOKEN)/.test(
-        content
-      )
-    ) {
+    if (CREDENTIAL_REFERENCE.test(content)) {
       throw new ConfigurationError(
         `Client asset ${name} contains a credential environment reference.`
       );
@@ -181,4 +143,18 @@ export async function checkClientBundle(
       );
     }
   }
+}
+
+/** Relative paths of every file, with `/` separators on every platform. */
+async function listFiles(directory: string, prefix = ''): Promise<string[]> {
+  const entries = await readdir(directory, { withFileTypes: true });
+  const nested = await Promise.all(
+    entries
+      .filter(entry => entry.isDirectory())
+      .map(({ name }) => listFiles(join(directory, name), `${prefix}${name}/`))
+  );
+  const files = entries
+    .filter(entry => entry.isFile())
+    .map(({ name }) => `${prefix}${name}`);
+  return [...files, ...nested.flat()];
 }
