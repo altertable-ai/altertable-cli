@@ -3,8 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import {
-  assertSecretEnvMetadata,
-  CONFIG_ENV_NAMES,
+  configuredEnvConfig,
   isSecretEnv,
   readEnvFrom,
   validateEnvironment,
@@ -12,10 +11,17 @@ import {
 import { ConfigurationError, EXIT_CONFIG } from '@/lib/errors.ts';
 
 describe('environment schema', () => {
-  test('uses canonical environment names as typed keys', () => {
-    expect(CONFIG_ENV_NAMES).toContain('ALTERTABLE_API_KEY');
-    expect(CONFIG_ENV_NAMES).toContain('ALTERTABLE_MANAGEMENT_API_BASE');
-    expect(new Set(CONFIG_ENV_NAMES).size).toBe(CONFIG_ENV_NAMES.length);
+  test('lists the configuration in effect without secret values', () => {
+    expect(
+      configuredEnvConfig({
+        ALTERTABLE_API_KEY: 'atm_x',
+        ALTERTABLE_ENV: 'production',
+        ALTERTABLE_PROFILE: 'ignored',
+      })
+    ).toEqual([
+      { name: 'ALTERTABLE_API_KEY', display: 'set (hidden)' },
+      { name: 'ALTERTABLE_ENV', display: 'production' },
+    ]);
   });
 
   test('returns undefined for absent and empty optional values', () => {
@@ -88,19 +94,9 @@ describe('environment schema', () => {
 
   test('classifies credential values for safe diagnostics', () => {
     expect(isSecretEnv('ALTERTABLE_API_KEY')).toBe(true);
+    expect(isSecretEnv('ALTERTABLE_BASIC_AUTH_TOKEN')).toBe(true);
     expect(isSecretEnv('ALTERTABLE_LAKEHOUSE_PASSWORD')).toBe(true);
     expect(isSecretEnv('ALTERTABLE_LAKEHOUSE_USERNAME')).toBe(false);
-  });
-
-  test('rejects credential-looking names without secret metadata', () => {
-    expect(() =>
-      assertSecretEnvMetadata({
-        ALTERTABLE_NEW_TOKEN: { secret: false },
-        ALTERTABLE_SAFE_VALUE: {},
-      })
-    ).toThrow(
-      'Secret environment variables must declare secret: true: ALTERTABLE_NEW_TOKEN'
-    );
   });
 
   test('ignores unknown Altertable variable names', () => {

@@ -2,12 +2,14 @@ import {
   promptProfileSwitch,
   requireProfileName,
 } from '@/commands/profile/lib/profile.ts';
-import { getCliContext, isJsonOutput } from '@/context.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { CliError } from '@/lib/errors.ts';
-import { setActiveProfile } from '@/lib/profile-store.ts';
-import { assertNoEnvConfigMode } from '@/lib/profile/model.ts';
+import {
+  setActiveProfile,
+  assertNoEnvConfigMode,
+} from '@/lib/profile-store.ts';
+import { isJsonOutput } from '@/lib/runtime.ts';
 
 export const profileSwitchCommand = defineCommand({
   metadata: {
@@ -21,11 +23,7 @@ export const profileSwitchCommand = defineCommand({
     assertNoEnvConfigMode();
     let profileName = args.name ? requireProfileName(args.name) : undefined;
     if (!profileName) {
-      if (
-        isJsonOutput(getCliContext()) ||
-        getCliContext().agent ||
-        process.stdin.isTTY !== true
-      ) {
+      if (isJsonOutput() || process.stdin.isTTY !== true) {
         throw new CliError(
           'Interactive profile switch requires a TTY. Pass a profile name.'
         );

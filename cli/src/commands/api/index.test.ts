@@ -6,13 +6,13 @@ import { join } from 'node:path';
 import { buildMainCommand } from '@/cli.ts';
 import { apiCommand } from '@/commands/api/index.ts';
 import { buildCompletionSpec } from '@/commands/completion/lib/spec.ts';
-import { setCliContext } from '@/context.ts';
 import { OPENAPI_OPERATIONS } from '@/generated/openapi-operations.ts';
 import { executeCommand } from '@/lib/command-parser.ts';
 import type { Command } from '@/lib/command.ts';
 import {
   createCliRuntime,
   getCliRuntime,
+  setCliContext,
   setCliRuntime,
 } from '@/lib/runtime.ts';
 import { runCommandWithTestRuntime } from '@/test-utils/cli.ts';
@@ -114,6 +114,27 @@ describe('api', () => {
     expect(output).toContain('environment_id');
   });
 
+  test('api route lists whole routes, one group per path root', async () => {
+    const result = await runCommandWithTestRuntime(['api', 'route'], {
+      debug: false,
+      json: false,
+      agent: false,
+    });
+    const lines = result.stdout.join('').split('\n');
+
+    expect(lines[0]).toMatch(/^METHOD +PATH +OPERATION +SUMMARY *$/);
+    expect(lines.filter(Boolean)).toHaveLength(OPENAPI_OPERATIONS.length + 1);
+    expect(lines.join('\n')).not.toContain('…');
+    const roots = lines
+      .slice(1)
+      .map(line => /\/(\w+)/.exec(line)?.[1])
+      .filter((root, index, all) => index === 0 || root !== all[index - 1]);
+    // A blank line separates every change of root.
+    expect(
+      roots.every((root, index) => (root === undefined) === (index % 2 === 1))
+    ).toBe(true);
+  });
+
   test('api route operation detail includes path parameters in JSON mode', async () => {
     const result = await runCommandWithTestRuntime(
       ['api', 'route', 'createServiceAccountCredential'],
@@ -131,9 +152,9 @@ describe('api', () => {
     ]);
   });
 
-  test('buildMainCommand top-level names include api and exclude connections', async () => {
-    const spec = await buildCompletionSpec(buildMainCommand());
-    const topLevelNames = spec.subcommands.map(command => command.name);
+  test('buildMainCommand top-level names include api and exclude connections', () => {
+    const topLevelNames =
+      buildCompletionSpec(buildMainCommand()).root.subcommands;
     expect(topLevelNames).toContain('api');
     expect(topLevelNames).not.toContain('connections');
     expect(topLevelNames).not.toContain('service-accounts');
@@ -196,6 +217,55 @@ describe('api', () => {
       const logContent = readFileSync(logFile, 'utf8');
       expect(logContent).toContain('/rest/v1/whoami');
       expect(logContent).toContain('METHOD=GET');
+    });
+
+    function mock(method: string, urlPattern: string, body: string): void {
+      writeFileSync(mockFile, JSON.stringify([{ urlPattern, method, body }]));
+    }
+    const human = { debug: false, json: false, agent: false };
+
+    test('prints a table for people and the exact body for --json', async () => {
+      const body = '{"environments":[{"name":"production"}]}';
+      mock('GET', '/environments', body);
+
+      const table = await runCommandWithTestRuntime(
+        ['api', '/environments'],
+        human
+      );
+      expect(table.stdout.join('')).toContain('│ production │');
+
+      const csv = await runCommandWithTestRuntime(
+        ['api', '/environments', '--format', 'csv'],
+        human
+      );
+      expect(csv.stdout).toEqual(['name\nproduction']);
+
+      const json = await runCommandWithTestRuntime(['api', '/environments']);
+      expect(json.stdout).toEqual([body]);
+    });
+
+    test('reports an empty DELETE response only in JSON', async () => {
+      mock('DELETE', '/service_accounts/sa_1', '');
+      const args = ['api', '/service_accounts/sa_1', '-X', 'DELETE'];
+
+      const json = await runCommandWithTestRuntime(args);
+      expect(json.stdout).toEqual(['{"deleted":true}']);
+      const text = await runCommandWithTestRuntime(args, human);
+      expect(text.stdout).toEqual([]);
+    });
+
+    test('encodes path segments but not the query string', async () => {
+      const encoded = '/service_accounts/foo%2Bbar?label=CI%20Bot';
+      mock('GET', encoded, '{}');
+
+      await runCommandWithTestRuntime([
+        'api',
+        '/service_accounts/foo+bar?label=CI%20Bot',
+      ]);
+
+      expect(readFileSync(logFile, 'utf8')).toContain(
+        `URL=https://app.example.com/rest/v1${encoded}`
+      );
     });
 
     test('-X POST issues a single HTTP request', async () => {

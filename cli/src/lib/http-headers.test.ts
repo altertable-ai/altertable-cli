@@ -3,16 +3,15 @@ import { describe, expect, test } from 'bun:test';
 import { buildRequestHeaders } from '@/lib/http.ts';
 
 describe('buildRequestHeaders', () => {
-  test('omits Authorization when authHeader is empty', () => {
+  test('omits Authorization without credentials', () => {
     const headers = buildRequestHeaders({
       method: 'POST',
       url: 'http://x/oauth/token',
-      authHeader: '',
+      authorization: undefined,
       body: 'a=1',
       contentType: 'application/x-www-form-urlencoded',
     });
     expect(headers.Authorization).toBeUndefined();
-    expect(headers['']).toBeUndefined();
     expect(headers['Content-Type']).toBe('application/x-www-form-urlencoded');
   });
 
@@ -20,7 +19,7 @@ describe('buildRequestHeaders', () => {
     const headers = buildRequestHeaders({
       method: 'GET',
       url: 'http://x',
-      authHeader: 'Authorization: Bearer t',
+      authorization: 'Bearer t',
     });
     expect(headers.Authorization).toBe('Bearer t');
   });

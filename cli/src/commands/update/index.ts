@@ -10,18 +10,20 @@ import {
 } from '@/lib/command.ts';
 import { CliError } from '@/lib/errors.ts';
 import type { OutputSink } from '@/lib/runtime.ts';
+import { checkForUpdate, type UpdateCheckResult } from '@/lib/update/check.ts';
 import {
-  checkForUpdate,
-  compareVersions,
-  formatUpdateResult,
   installCliUpdate,
-  isValidVersion,
-  normalizeVersion,
   recommendedInstallCommand,
+} from '@/lib/update/install.ts';
+import {
   releaseUrlForSource,
   resolveUpdateSource,
-  type UpdateCheckResult,
-} from '@/lib/updater.ts';
+} from '@/lib/update/releases.ts';
+import {
+  compareVersions,
+  isValidVersion,
+  normalizeVersion,
+} from '@/lib/update/version.ts';
 import { CLI_PACKAGE_METADATA } from '@/package-metadata.ts';
 import { span } from '@/ui/document.ts';
 import { renderDisplayText } from '@/ui/terminal/styles.ts';
@@ -107,6 +109,44 @@ async function writeUpdateCheck(
     },
     sink
   );
+}
+
+function formatUpdateResult(
+  result: UpdateCheckResult,
+  targetVersion: string | undefined
+): string {
+  const { latest_version: latest, current_version: current } = result;
+  if (targetVersion && !result.update_available) {
+    if (compareVersions(latest, current) === 0) {
+      return `Target version v${latest} is already installed.`;
+    }
+    return [
+      `Target version v${latest} is older than installed Altertable CLI v${current}.`,
+      renderDisplayText([
+        span('Run '),
+        span(`altertable update ${latest} --force`, 'accent'),
+        span(' to install it anyway.'),
+      ]),
+    ].join('\n');
+  }
+  if (!result.update_available) {
+    return renderDisplayText([
+      span('Congrats!', 'success'),
+      span(" You're already on the latest version of Altertable CLI "),
+      span(`(which is v${current})`, 'subtle'),
+    ]);
+  }
+  return [
+    renderDisplayText([
+      span(`A new version of Altertable CLI is available: v${latest} `),
+      span(`(current v${current})`, 'subtle'),
+    ]),
+    renderDisplayText([
+      span('Run '),
+      span(result.install_command, 'accent'),
+      span(' to install it.'),
+    ]),
+  ].join('\n');
 }
 
 export async function executeUpdateCommand(

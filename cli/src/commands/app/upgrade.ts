@@ -1,19 +1,24 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import type { DataAppPayload } from '@/commands/app/lib/distribution.ts';
 import {
   dataAppPackage,
-  dataAppPackages,
+  declaredVersion,
   lockedVersion,
-  readAppLock,
-  readAppPackage,
+  readAppPackages,
   recommendedDataAppPeers,
   recommendedDataAppVersion,
+  starterDependencies,
+  type AppPackages,
 } from '@/commands/app/lib/package.ts';
 import { loadDataAppPayload } from '@/commands/app/lib/payload.ts';
-import { appDirectory } from '@/commands/app/lib/run.ts';
+import {
+  appDirectory,
+  appDirectoryArgs,
+  captureBun,
+} from '@/commands/app/lib/run.ts';
 import { defineCommand } from '@/lib/command.ts';
-import { copyProcessEnv } from '@/lib/env.ts';
 import { ConfigurationError } from '@/lib/errors.ts';
 
 export const appUpgradeCommand = defineCommand({
@@ -26,20 +31,10 @@ export const appUpgradeCommand = defineCommand({
       'altertable app upgrade --dir ./my-app',
     ],
   },
-  args: {
-    dir: {
-      type: 'string',
-      description: 'App directory (default: current directory).',
-    },
-  },
+  args: appDirectoryArgs,
   async run({ args, sink }) {
     const directory = appDirectory(args.dir);
-    const upgraded = await upgradeApp(directory);
-    const { packages } = readAppLock(
-      await readFile(join(directory, 'bun.lock'), 'utf8'),
-      directory
-    );
-    const version = lockedVersion(packages, dataAppPackage)!;
+    const { upgraded, version } = await upgradeApp(directory);
     if (sink.json) {
       sink.writeJson({
         directory,
@@ -62,156 +57,146 @@ export const appUpgradeCommand = defineCommand({
   },
 });
 
-type UpgradeOptions = {
-  resolveLock?: (directory: string) => Promise<void>;
-};
+type ResolveLock = (
+  directory: string,
+  names: readonly string[]
+) => Promise<void>;
 
 /** Update only the package manifest and lockfile; restore both if resolution fails. */
 export async function upgradeApp(
   directory: string,
-  options: UpgradeOptions = {}
-): Promise<boolean> {
-  const dataAppPayload = await loadDataAppPayload();
-  const version = recommendedDataAppVersion(dataAppPayload);
-  const { source: originalPackage, manifest } = await readAppPackage(directory);
-  const reference = manifest.dependencies?.[dataAppPackage];
-  if (!reference || !/^[\d~^<>=*]/.test(reference)) {
-    throw new ConfigurationError(
-      `package.json must reference the published ${dataAppPackage} package.`
-    );
-  }
-  let lock: string;
-  try {
-    lock = await readFile(join(directory, 'bun.lock'), 'utf8');
-  } catch {
-    throw new ConfigurationError(
-      `Cannot read a valid bun.lock in ${directory}.`
-    );
-  }
-  const { packages } = readAppLock(lock, directory, reference);
-  const dependencies = {
-    ...manifest.devDependencies,
-    ...manifest.dependencies,
+  { resolveLock = resolveLockfile }: { resolveLock?: ResolveLock } = {}
+): Promise<{ upgraded: boolean; version: string }> {
+  const payload = await loadDataAppPayload();
+  const version = recommendedDataAppVersion(payload);
+  const { source, manifest, lock, dataAppVersions } =
+    await readAppPackages(directory);
+  const names = [...dataAppVersions.keys()];
+  const installed = [...dataAppVersions.values()];
+  const current = {
+    upgraded: false,
+    version: dataAppVersions.get(dataAppPackage) ?? version,
   };
-  const names = dataAppPackages.filter(
-    name => dependencies[name] !== undefined
-  );
-  for (const name of names) {
-    const declared = dependencies[name]!;
-    if (!/^[\d~^<>=*]/.test(declared))
-      throw new ConfigurationError(
-        `package.json must reference the published ${name} package.`
-      );
-    const locked = readAppLock(lock, directory, declared, name);
-    const resolved = lockedVersion(locked.packages, name);
-    if (!resolved || !Bun.semver.satisfies(resolved, declared))
-      throw new ConfigurationError(
-        `bun.lock does not resolve the declared ${name} package. Run bun install before upgrading.`
-      );
-    // Never partially upgrade or downgrade a newer split-package installation.
-    if (Bun.semver.order(resolved, version) > 0) return false;
+  // Never partially upgrade or downgrade a newer split-package installation.
+  if (installed.some(other => Bun.semver.order(other, version) > 0)) {
+    return current;
   }
-  const defaults = JSON.parse(dataAppPayload.starter['package.json']!)
-    .dependencies as Record<string, string>;
-  let packageChanged = names.some(name => dependencies[name] !== version);
-  const peers = recommendedDataAppPeers(dataAppPayload, names);
-  for (const [name, range] of Object.entries(peers)) {
-    const existing =
-      manifest.dependencies?.[name] ?? manifest.devDependencies?.[name];
-    const resolved = lockedVersion(packages, name);
-    if (
-      existing &&
-      resolved &&
-      Bun.semver.satisfies(resolved, existing) &&
-      Bun.semver.satisfies(resolved, range)
-    )
-      continue;
-    if (existing)
-      throw new ConfigurationError(
-        `Data app package needs ${name}@${range}; app declares ${existing}. Update package.json and bun.lock before upgrading.`
-      );
-    const fallback = defaults[name];
-    if (!fallback || !Bun.semver.satisfies(fallback, range))
-      throw new ConfigurationError(`Add ${name}@${range} before upgrading.`);
-    manifest.dependencies![name] = fallback;
-    packageChanged = true;
+
+  const peers = recommendedDataAppPeers(payload, names);
+  const missingPeers = findMissingPeers(peers, manifest, lock, payload);
+  if (
+    Object.keys(missingPeers).length === 0 &&
+    names.every(name => declaredVersion(manifest, name) === version)
+  ) {
+    return current;
   }
-  if (!packageChanged) return false;
-  for (const name of names) {
-    if (manifest.dependencies?.[name] !== undefined)
-      manifest.dependencies[name] = version;
-    if (manifest.devDependencies?.[name] !== undefined)
-      manifest.devDependencies[name] = version;
-  }
-  const nextPackage = `${JSON.stringify(manifest, null, 2)}\n`;
+
+  const { dependencies, devDependencies } = manifest;
+  const nextManifest = {
+    ...manifest,
+    dependencies: {
+      ...pinVersions(dependencies, names, version),
+      ...missingPeers,
+    },
+    ...(devDependencies && {
+      devDependencies: pinVersions(devDependencies, names, version),
+    }),
+  };
+  const nextSource = `${JSON.stringify(nextManifest, null, 2)}\n`;
+  const manifestPath = join(directory, 'package.json');
   try {
-    await writeFile(join(directory, 'package.json'), nextPackage);
-    await (options.resolveLock ?? resolveLockfile)(directory);
-    const resolvedLock = await readFile(join(directory, 'bun.lock'), 'utf8');
-    const resolved = readAppLock(resolvedLock, directory, version);
-    for (const name of names) {
-      readAppLock(resolvedLock, directory, version, name);
-      if (lockedVersion(resolved.packages, name) !== version)
-        throw new ConfigurationError(
-          `Dependency resolution did not lock the tested ${name} version.`
-        );
-    }
-    for (const [name, range] of Object.entries(peers)) {
-      const peerVersion = lockedVersion(resolved.packages, name);
-      if (!peerVersion || !Bun.semver.satisfies(peerVersion, range))
-        throw new ConfigurationError(
-          `Resolved ${name} is incompatible with data app's ${range} peer requirement.`
-        );
-    }
+    await writeFile(manifestPath, nextSource);
+    await resolveLock(directory, names);
     // Bun may rewrite the root manifest; preserve all unrelated app-owned fields.
-    await writeFile(join(directory, 'package.json'), nextPackage);
+    await writeFile(manifestPath, nextSource);
+    assertPeersResolved(peers, (await readAppPackages(directory)).lock);
   } catch (error) {
     const restored = await Promise.allSettled([
-      writeFile(join(directory, 'package.json'), originalPackage),
-      writeFile(join(directory, 'bun.lock'), lock),
+      writeFile(manifestPath, source.manifest),
+      writeFile(join(directory, 'bun.lock'), source.lock),
     ]);
-    if (restored.some(result => result.status === 'rejected'))
+    if (restored.some(result => result.status === 'rejected')) {
       throw new ConfigurationError(
         'Upgrade failed and could not restore package.json and bun.lock.',
         { cause: error }
       );
+    }
     throw error;
   }
-  return true;
+  return { upgraded: true, version };
 }
 
-async function resolveLockfile(directory: string): Promise<void> {
-  const env = copyProcessEnv();
-  for (const key of Object.keys(env))
-    if (key.startsWith('ALTERTABLE_')) delete env[key];
-  const { manifest } = await readAppPackage(directory);
-  const names = dataAppPackages.filter(
-    name =>
-      manifest.dependencies?.[name] !== undefined ||
-      manifest.devDependencies?.[name] !== undefined
-  );
-  const child = Bun.spawn(
-    [
-      process.execPath,
-      'update',
-      ...names,
-      '--lockfile-only',
-      '--ignore-scripts',
-    ],
-    {
-      cwd: directory,
-      env: { ...env, BUN_BE_BUN: '1' },
-      stdout: 'pipe',
-      stderr: 'pipe',
+/** Peers to add, at the starter's versions. Rejects a declared one that does not fit. */
+function findMissingPeers(
+  peers: Record<string, string>,
+  manifest: AppPackages['manifest'],
+  lock: AppPackages['lock'],
+  payload: DataAppPayload
+): Record<string, string> {
+  const defaults = starterDependencies(payload);
+  const missing: Record<string, string> = {};
+  for (const [name, range] of Object.entries(peers)) {
+    const declared = declaredVersion(manifest, name);
+    if (declared) {
+      const resolved = lockedVersion(lock, name);
+      if (
+        resolved &&
+        Bun.semver.satisfies(resolved, declared) &&
+        Bun.semver.satisfies(resolved, range)
+      ) {
+        continue;
+      }
+      throw new ConfigurationError(
+        `Data app package needs ${name}@${range}; app declares ${declared}. Update package.json and bun.lock before upgrading.`
+      );
     }
+    const fallback = defaults[name];
+    if (!fallback || !Bun.semver.satisfies(fallback, range)) {
+      throw new ConfigurationError(`Add ${name}@${range} before upgrading.`);
+    }
+    missing[name] = fallback;
+  }
+  return missing;
+}
+
+function pinVersions(
+  dependencies: Record<string, string>,
+  names: readonly string[],
+  version: string
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(dependencies).map(([name, declared]) => [
+      name,
+      names.includes(name) ? version : declared,
+    ])
   );
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  if (code !== 0)
+}
+
+async function resolveLockfile(
+  directory: string,
+  names: readonly string[]
+): Promise<void> {
+  const { stdout, stderr, exitCode } = await captureBun(
+    ['update', ...names, '--lockfile-only', '--ignore-scripts'],
+    directory
+  );
+  if (exitCode !== 0) {
     throw new ConfigurationError(
       `Could not resolve data app dependencies; upgrade rolled back.\n${stderr || stdout}`
     );
+  }
+}
+
+function assertPeersResolved(
+  peers: Record<string, string>,
+  lock: AppPackages['lock']
+): void {
+  for (const [name, range] of Object.entries(peers)) {
+    const version = lockedVersion(lock, name);
+    if (!version || !Bun.semver.satisfies(version, range)) {
+      throw new ConfigurationError(
+        `Resolved ${name} is incompatible with data app's ${range} peer requirement.`
+      );
+    }
+  }
 }

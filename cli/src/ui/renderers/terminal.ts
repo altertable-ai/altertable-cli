@@ -3,132 +3,73 @@ import {
   type DisplayBlock,
   type DisplayDocument,
   type DisplayRow,
-  type DisplaySection,
+  type TreeNode,
+  type TreeView,
 } from '@/ui/document.ts';
-import type { TreeNode, TreeView } from '@/ui/layouts/tree.ts';
-import {
-  nestedIndent,
-  TERMINAL_INDENT,
-  TERMINAL_LABEL_WIDTH,
-  TERMINAL_NESTED_LABEL_WIDTH,
-} from '@/ui/terminal/spacing.ts';
 import { renderDisplayText } from '@/ui/terminal/styles.ts';
 import { renderFixedTable } from '@/ui/terminal/table.ts';
 
-export type TerminalRenderOptions = {
-  indent?: string;
-  labelWidth?: number;
-  nestedIndent?: string;
-  nestedLabelWidth?: number;
-};
-
-function renderLabelValue(
-  label: string,
-  value: string,
-  options: { indent: string; labelWidth: number }
-): string {
-  return `${options.indent}${renderDisplayText([span(label.padEnd(options.labelWidth), 'muted')])} ${value}`;
+export function renderDocumentText(document: DisplayDocument): string {
+  return document.sections
+    .map(section => section.blocks.flatMap(renderBlock).join('\n'))
+    .join('\n\n');
 }
+
+export const TERMINAL_INDENT = '  ';
+const LABEL_WIDTH = 17;
+const NESTED_LABEL_WIDTH = 14;
 
 export function renderRows(
   rows: readonly DisplayRow[],
-  options: TerminalRenderOptions = {}
+  labelWidth = LABEL_WIDTH
 ): string[] {
-  const indent = options.indent ?? TERMINAL_INDENT;
-  const labelWidth = options.labelWidth ?? TERMINAL_LABEL_WIDTH;
-  const childIndent = options.nestedIndent ?? nestedIndent(indent);
-  const nestedLabelWidth =
-    options.nestedLabelWidth ?? TERMINAL_NESTED_LABEL_WIDTH;
-
-  return rows.map(row =>
-    renderLabelValue(row.label, renderDisplayText(row.value), {
-      indent: row.level === 1 ? childIndent : indent,
-      labelWidth: row.level === 1 ? nestedLabelWidth : labelWidth,
-    })
-  );
+  return rows.map(row => {
+    const nested = row.level === 1;
+    const indent = nested ? TERMINAL_INDENT.repeat(2) : TERMINAL_INDENT;
+    const label = row.label.padEnd(nested ? NESTED_LABEL_WIDTH : labelWidth);
+    return `${indent}${renderDisplayText([span(label, 'muted')])} ${renderDisplayText(row.value)}`;
+  });
 }
 
-function renderBlock(
-  block: DisplayBlock,
-  options: TerminalRenderOptions
-): string[] {
+function renderBlock(block: DisplayBlock): string[] {
   if (block.kind === 'text') {
     return block.lines.map(renderDisplayText);
   }
   if (block.kind === 'table') {
     return renderFixedTable(
-      [...block.table.rows],
-      [...block.table.columns],
+      block.table.rows,
+      block.table.columns,
       block.table.emptyMessage,
       block.table.options
     ).split('\n');
   }
-  return renderRows(block.rows, options);
+  return renderRows(block.rows, block.labelWidth);
 }
 
-function renderSection(
-  section: DisplaySection,
-  options: TerminalRenderOptions
-): string[] {
-  return section.blocks.flatMap(block => renderBlock(block, options));
-}
-
-export function renderDocument(
-  document: DisplayDocument,
-  options: TerminalRenderOptions = {}
-): string[] {
-  return document.sections.flatMap((section, index) => [
-    ...(index === 0 ? [] : ['']),
-    ...renderSection(section, options),
-  ]);
-}
-
-export function renderDocumentText(
-  document: DisplayDocument,
-  options: TerminalRenderOptions = {}
-): string {
-  return renderDocument(document, options).join('\n');
-}
-
-const TREE_BRANCH = '├── ';
 const TREE_LAST_BRANCH = '└── ';
-const TREE_CHILD_PREFIX = '│   ';
-const TREE_LAST_CHILD_PREFIX = '    ';
+
+export function renderTreeText(view: TreeView): string {
+  const title = view.title ? [renderDisplayText(view.title)] : [];
+  const nodes =
+    view.children.length > 0
+      ? view.children
+      : [{ label: view.emptyLabel ?? '<empty>' }];
+  return [...title, ...renderTreeNodes(nodes, '')].join('\n');
+}
 
 function renderTreeNodes(nodes: readonly TreeNode[], prefix: string): string[] {
   return nodes.flatMap((node, index) => {
     const isLast = index === nodes.length - 1;
-    const branch = isLast ? TREE_LAST_BRANCH : TREE_BRANCH;
-    const childPrefix = `${prefix}${isLast ? TREE_LAST_CHILD_PREFIX : TREE_CHILD_PREFIX}`;
-    const children = node.children ?? [];
-    const lines = [`${prefix}${branch}${renderDisplayText(node.label)}`];
-
-    if (children.length > 0) {
-      lines.push(...renderTreeNodes(children, childPrefix));
-    } else if (node.emptyLabel) {
-      lines.push(
-        `${childPrefix}${TREE_LAST_BRANCH}${renderDisplayText(node.emptyLabel)}`
-      );
+    const childPrefix = `${prefix}${isLast ? '    ' : '│   '}`;
+    const line = `${prefix}${isLast ? TREE_LAST_BRANCH : '├── '}${renderDisplayText(node.label)}`;
+    if (node.children?.length) {
+      return [line, ...renderTreeNodes(node.children, childPrefix)];
     }
-
-    return lines;
+    return node.emptyLabel
+      ? [
+          line,
+          `${childPrefix}${TREE_LAST_BRANCH}${renderDisplayText(node.emptyLabel)}`,
+        ]
+      : [line];
   });
-}
-
-export function renderTree(view: TreeView): string[] {
-  const lines = view.title ? [renderDisplayText(view.title)] : [];
-
-  if (view.children.length === 0) {
-    lines.push(
-      `${TREE_LAST_BRANCH}${renderDisplayText(view.emptyLabel ?? '<empty>')}`
-    );
-    return lines;
-  }
-
-  lines.push(...renderTreeNodes(view.children, ''));
-  return lines;
-}
-
-export function renderTreeText(view: TreeView): string {
-  return renderTree(view).join('\n');
 }

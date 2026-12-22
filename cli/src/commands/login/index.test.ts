@@ -10,22 +10,22 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { configGet } from '@/lib/config.ts';
 import { HttpError } from '@/lib/errors.ts';
 import { storeOAuthTokens } from '@/lib/oauth-profile.ts';
 import {
   getActiveProfileName,
   profileExists,
   setActiveProfile,
+  configGet,
 } from '@/lib/profile-store.ts';
 import { createEmptyProfile, updateProfile } from '@/lib/profile/model.ts';
 import { secretGet, secretSet } from '@/lib/secrets.ts';
+import { sleep } from '@/lib/sleep.ts';
 import {
   createCliTestHarness,
   runCommandWithTestRuntime,
 } from '@/test-utils/cli.ts';
 import { forceNoTerminalColorForTests } from '@/test-utils/terminal.ts';
-import { delay } from '@/test-utils/time.ts';
 
 const DEFAULT_WHOAMI = {
   principal: {
@@ -176,7 +176,7 @@ async function completeBrowserLogin(
       .join('\n')
       .match(/https?:\/\/[^\s]+\/oauth\/authorize\?[^\s]+/);
     if (match?.[0]) authorizeUrl = new URL(match[0]);
-    if (!authorizeUrl) await delay(5);
+    if (!authorizeUrl) await sleep(5);
   }
   if (!authorizeUrl)
     throw new Error('login command did not print an authorize URL');
@@ -327,10 +327,12 @@ describe('login command', () => {
       },
       'default'
     );
-    updateProfile('default', { controlPlane: 'https://login.altertable.test' });
+    updateProfile('default', {
+      management_api_base: 'https://login.altertable.test',
+    });
     createEmptyProfile('org-b_production');
     updateProfile('org-b_production', {
-      controlPlane: 'https://stale.altertable.test',
+      management_api_base: 'https://stale.altertable.test',
     });
 
     await completeBrowserLogin(
@@ -674,7 +676,7 @@ describe('login --service-account', () => {
       expect(error).toBeInstanceOf(HttpError);
       const httpError = error as HttpError;
       expect(httpError.message).toContain('service account');
-      expect(httpError.parsedDetail).toBe(
+      expect(httpError.details).toContain(
         'Only org admins can create service accounts'
       );
     }

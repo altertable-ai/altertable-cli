@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
 
-import { isJsonOutput, setCliContext } from '@/context.ts';
 import { CliError } from '@/lib/errors.ts';
 import {
   AGENT_ENV_VARIABLES,
@@ -10,7 +9,8 @@ import {
 import {
   createCliRuntime,
   getOutputSink,
-  refreshCliRuntimeContext,
+  isJsonOutput,
+  setCliContext,
   setCliRuntime,
 } from '@/lib/runtime.ts';
 import { runWithCliRuntime } from '@/test-utils/runtime.ts';
@@ -101,7 +101,7 @@ describe('agent output preset', () => {
     });
   });
 
-  test('refreshCliRuntimeContext enables sink json for --agent', () => {
+  test('setCliContext enables sink json for --agent', () => {
     setCliRuntime(
       createCliRuntime({ debug: false, json: false, agent: false })
     );
@@ -109,7 +109,7 @@ describe('agent output preset', () => {
     setCliContext(context);
     expect(isJsonOutput()).toBe(true);
     expect(getOutputSink().json).toBe(true);
-    refreshCliRuntimeContext({ debug: false, json: false, agent: false });
+    setCliContext({ debug: false, json: false, agent: false });
   });
 });
 

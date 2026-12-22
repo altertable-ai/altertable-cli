@@ -24,9 +24,9 @@ export function createGenerateCommand(getRootCommand: GetRootCommand): Command {
         values: SUPPORTED_SHELLS,
       },
     },
-    async run({ args, sink }) {
+    run({ args, sink }) {
       const shell = resolveShell(args.shell);
-      sink.writeRaw(await formatCompletionScript(shell, getRootCommand()));
+      sink.writeRaw(formatCompletionScript(shell, getRootCommand()));
     },
   });
 }

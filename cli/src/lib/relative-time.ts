@@ -43,18 +43,3 @@ export function formatRelativeTimestamp(
   const label = pluralize(days, 'day');
   return isFuture ? `in ${days} ${label}` : `${days} ${label} ago`;
 }
-
-export function formatTimestampWithRelative(
-  isoTimestamp: string,
-  options: { nowMs?: number; includeRelative?: boolean } = {}
-): string {
-  const includeRelative = options.includeRelative ?? true;
-  const relative =
-    includeRelative === true
-      ? formatRelativeTimestamp(isoTimestamp, options.nowMs)
-      : null;
-  if (relative === null) {
-    return isoTimestamp;
-  }
-  return `${isoTimestamp} ${relative}`;
-}

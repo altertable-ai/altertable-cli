@@ -12,12 +12,12 @@ import {
 } from '@/../scripts/generated-artifact.ts';
 import { buildMainCommand } from '@/cli.ts';
 import {
-  resolveCommandDescriptor,
+  describeCommand,
   validateCommandDescriptor,
 } from '@/lib/command-descriptor.ts';
 import { VERSION } from '@/version.ts';
 
-const descriptor = await resolveCommandDescriptor(buildMainCommand());
+const descriptor = describeCommand(buildMainCommand());
 validateCommandDescriptor(descriptor);
 const reference = buildCommandReference(descriptor, VERSION);
 const mode = parseGeneratedArtifactMode(process.argv.slice(2));

@@ -51,15 +51,6 @@ export const RELEASE_TARGETS = [
   },
 ] as const satisfies readonly ReleaseTarget[];
 
-export type ReleasePlatform = (typeof RELEASE_TARGETS)[number]['platform'];
 export type ReleaseAssetName = (typeof RELEASE_TARGETS)[number]['asset'];
-
-export const RELEASE_PLATFORM_CONFIG: Readonly<
-  Record<ReleasePlatform, { asset: ReleaseAssetName }>
-> = Object.freeze(
-  Object.fromEntries(
-    RELEASE_TARGETS.map(target => [target.platform, { asset: target.asset }])
-  ) as Record<ReleasePlatform, { asset: ReleaseAssetName }>
-);
 
 export const RELEASE_CHECKSUMS_ASSET = 'checksums.txt';

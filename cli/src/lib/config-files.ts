@@ -31,13 +31,6 @@ function configFileError(
   );
 }
 
-function configKey(line: string): string {
-  const separatorIndex = line.indexOf('=');
-  return line
-    .slice(0, separatorIndex === -1 ? undefined : separatorIndex)
-    .trim();
-}
-
 function readConfigFileIfPresent(filePath: string): string | undefined {
   try {
     return readFileSync(filePath, 'utf8');
@@ -49,7 +42,7 @@ function readConfigFileIfPresent(filePath: string): string | undefined {
   }
 }
 
-function writeConfigFileAtomically(
+export function writeConfigFileAtomically(
   filePath: string,
   content: string,
   action: string
@@ -80,53 +73,43 @@ export function credentialsFile(): string {
   return join(configDir(), 'credentials');
 }
 
+/** Every key in the file. The first line wins when a key repeats. */
+export function kvRead(filePath: string): Map<string, string> {
+  const entries = new Map<string, string>();
+  for (const line of readConfigFileIfPresent(filePath)?.split('\n') ?? []) {
+    const separatorIndex = line.indexOf('=');
+    if (line.startsWith('#') || separatorIndex === -1) continue;
+    const key = lineKey(line);
+    if (!entries.has(key)) {
+      entries.set(key, line.slice(separatorIndex + 1).trim());
+    }
+  }
+  return entries;
+}
+
 export function kvGet(filePath: string, key: string): string {
-  const content = readConfigFileIfPresent(filePath);
-  if (content === undefined) {
-    return '';
-  }
-  for (const line of content.split('\n')) {
-    if (line === '' || line.startsWith('#')) {
-      continue;
-    }
-    const eqIndex = line.indexOf('=');
-    if (eqIndex === -1) {
-      continue;
-    }
-    const lineKey = line.slice(0, eqIndex).trim();
-    if (lineKey === key) {
-      return line.slice(eqIndex + 1).trim();
-    }
-  }
-  return '';
+  return kvRead(filePath).get(key) ?? '';
 }
 
 export function kvSet(filePath: string, key: string, value: string): void {
+  if (value.includes('\n')) {
+    throw new ConfigurationError(
+      `Unable to save ${key}: the value contains a line break.`
+    );
+  }
   try {
     mkdirSync(dirname(filePath), { recursive: true });
   } catch (error) {
     throw configFileError('write', filePath, error);
   }
 
-  const lines = readConfigFileIfPresent(filePath)?.split('\n') ?? [];
-  let found = false;
-  const output = lines
-    .filter(line => line !== '' || lines.length > 1)
-    .map(line => {
-      if (configKey(line) !== key) {
-        return line;
-      }
-      found = true;
-      return `${key}=${value}`;
-    });
-  if (!found) {
-    output.push(`${key}=${value}`);
-  }
-
-  while (output.at(-1) === '') {
-    output.pop();
-  }
-  writeConfigFileAtomically(filePath, `${output.join('\n')}\n`, 'write');
+  const content = readConfigFileIfPresent(filePath)?.trimEnd();
+  const lines = content ? content.split('\n') : [];
+  const entry = `${key}=${value}`;
+  const updated = lines.some(line => lineKey(line) === key)
+    ? lines.map(line => (lineKey(line) === key ? entry : line))
+    : [...lines, entry];
+  writeConfigFileAtomically(filePath, `${updated.join('\n')}\n`, 'write');
 }
 
 export function kvUnset(filePath: string, key: string): void {
@@ -137,8 +120,12 @@ export function kvUnset(filePath: string, key: string): void {
 
   const output = content
     .split('\n')
-    .filter(line => configKey(line) !== key)
+    .filter(line => lineKey(line) !== key)
     .join('\n');
   if (output === content) return;
   writeConfigFileAtomically(filePath, output, 'update');
+}
+
+function lineKey(line: string): string {
+  return line.split('=', 1)[0]?.trim() ?? '';
 }

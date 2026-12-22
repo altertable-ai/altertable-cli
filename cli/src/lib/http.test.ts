@@ -3,7 +3,6 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { setCliContext } from '@/context.ts';
 import {
   CliError,
   HttpError,
@@ -17,19 +16,18 @@ import {
 } from '@/lib/http-retry.ts';
 import {
   buildFetchInit,
-  getSharedDispatcher,
   httpSend,
   httpSendStream,
-  redactAuthHeader,
   redactHeaderValue,
   resolveFetchTimeoutMs,
   resolveReadTimeoutMs,
   shouldIgnoreSslErrors,
   type HttpSendOptions,
 } from '@/lib/http.ts';
-import { redactResponseBodyForDebug } from '@/lib/redact.ts';
+import { redactBody } from '@/lib/redact.ts';
+import { setCliContext } from '@/lib/runtime.ts';
+import { sleep } from '@/lib/sleep.ts';
 import { DEFAULT_CONNECT_TIMEOUT_MS } from '@/lib/transport-defaults.ts';
-import { delay } from '@/test-utils/time.ts';
 
 const fakeBearerKey = 'atm_fake_test_key_for_redaction';
 const fakeBasicToken = 'fake_basic_token_value';
@@ -66,15 +64,6 @@ describe('http redaction', () => {
     );
   });
 
-  test('redactAuthHeader redacts bearer and basic auth headers', () => {
-    expect(redactAuthHeader(`Authorization: Bearer ${fakeBearerKey}`)).toBe(
-      'Authorization: [REDACTED]'
-    );
-    expect(redactAuthHeader(`Authorization: Basic ${fakeBasicToken}`)).toBe(
-      'Authorization: [REDACTED]'
-    );
-  });
-
   test('logHttpRequest redacts auth values in ALTERTABLE_HTTP_LOG', async () => {
     writeFileSync(
       mockFile,
@@ -90,7 +79,7 @@ describe('http redaction', () => {
     await httpSend({
       method: 'GET',
       url: 'https://example.com/test-redact',
-      authHeader: `Authorization: Bearer ${fakeBearerKey}`,
+      authorization: `Bearer ${fakeBearerKey}`,
     });
 
     const logContent = readFileSync(logFile, 'utf8');
@@ -115,7 +104,7 @@ describe('http redaction', () => {
     await httpSend({
       method: 'POST',
       url: 'https://example.com/post-secret',
-      authHeader: 'Authorization: Bearer test',
+      authorization: 'Bearer test',
       body: JSON.stringify({ password: secretPassword, label: 'credential' }),
     });
 
@@ -133,7 +122,7 @@ describe('httpSend errors', () => {
       httpSend({
         method: 'GET',
         url: 'https://example.com/missing',
-        authHeader: 'Authorization: Bearer test',
+        authorization: 'Bearer test',
       })
     ).rejects.toBeInstanceOf(CliError);
   });
@@ -155,7 +144,7 @@ describe('httpSend errors', () => {
       await httpSend({
         method: 'GET',
         url: 'https://example.com/server-error',
-        authHeader: 'Authorization: Bearer test',
+        authorization: 'Bearer test',
         retry: false,
       });
       expect.unreachable('httpSend should have rejected');
@@ -163,7 +152,7 @@ describe('httpSend errors', () => {
       expect(error).toBeInstanceOf(HttpError);
       const httpError = error as HttpError;
       expect(httpError.status).toBe(500);
-      expect(httpError.parsedDetail).toBe('internal failure');
+      expect(httpError.details).toBe('internal failure');
     }
   });
 });
@@ -221,7 +210,7 @@ describe('http retry policy', () => {
     const response = await httpSend({
       method: 'GET',
       url: 'https://example.com/retry-get',
-      authHeader: 'Authorization: Bearer test',
+      authorization: 'Bearer test',
     });
     expect(response).toBe('ok');
   });
@@ -249,7 +238,7 @@ describe('http retry policy', () => {
       httpSend({
         method: 'GET',
         url: 'https://example.com/bad-request',
-        authHeader: 'Authorization: Bearer test',
+        authorization: 'Bearer test',
       })
     ).rejects.toBeInstanceOf(HttpError);
   });
@@ -277,7 +266,7 @@ describe('http retry policy', () => {
       await httpSend({
         method: 'POST',
         url: 'https://example.com/post-mutation',
-        authHeader: 'Authorization: Bearer test',
+        authorization: 'Bearer test',
         body: '{}',
       });
       expect.unreachable('httpSend should have rejected');
@@ -306,7 +295,7 @@ describe('network error context', () => {
       await httpSend({
         method: 'POST',
         url: 'http://127.0.0.1:1/oauth/token',
-        authHeader: '',
+        authorization: undefined,
         body: 'grant_type=authorization_code',
         contentType: 'application/x-www-form-urlencoded',
         maxAttempts: 1,
@@ -334,7 +323,7 @@ describe('context timeout resolution', () => {
       resolveFetchTimeoutMs({
         method: 'GET',
         url: 'https://example.com',
-        authHeader: 'Authorization: Bearer test',
+        authorization: 'Bearer test',
       })
     ).toBe(DEFAULT_CONNECT_TIMEOUT_MS + 30_000);
   });
@@ -346,7 +335,7 @@ describe('context timeout resolution', () => {
         {
           method: 'POST',
           url: 'https://example.com/query',
-          authHeader: 'Authorization: Bearer test',
+          authorization: 'Bearer test',
         },
         0
       )
@@ -355,18 +344,10 @@ describe('context timeout resolution', () => {
       resolveFetchTimeoutMs({
         method: 'POST',
         url: 'https://example.com/query',
-        authHeader: 'Authorization: Bearer test',
+        authorization: 'Bearer test',
         readTimeoutMs: 0,
       })
     ).toBe(DEFAULT_CONNECT_TIMEOUT_MS);
-  });
-});
-
-describe('shared dispatcher', () => {
-  test('getSharedDispatcher returns the same instance', () => {
-    const first = getSharedDispatcher();
-    const second = getSharedDispatcher();
-    expect(first).toBe(second);
   });
 });
 
@@ -384,7 +365,7 @@ describe('native fetch timeout', () => {
         {
           method: 'POST',
           url: 'https://api.altertable.test/query',
-          authHeader: 'Authorization: Basic test',
+          authorization: 'Basic test',
         },
         {},
         AbortSignal.timeout(1_000)
@@ -398,7 +379,7 @@ describe('ignore ssl errors', () => {
   const request = {
     method: 'GET',
     url: 'https://app.altertable.test/rest/v1/whoami',
-    authHeader: 'Authorization: Bearer test',
+    authorization: 'Bearer test',
   };
 
   afterEach(() => {
@@ -410,13 +391,11 @@ describe('ignore ssl errors', () => {
     expect(shouldIgnoreSslErrors()).toBe(false);
     const init = buildFetchInit(request, {}, AbortSignal.timeout(1_000)) as {
       tls?: unknown;
-      dispatcher?: unknown;
     };
     expect(init.tls).toBeUndefined();
-    expect(init.dispatcher).toBe(getSharedDispatcher());
   });
 
-  test('the global flag disables verification for Bun and undici transports', () => {
+  test('the global flag disables verification', () => {
     setCliContext({
       debug: false,
       json: false,
@@ -426,10 +405,8 @@ describe('ignore ssl errors', () => {
     expect(shouldIgnoreSslErrors()).toBe(true);
     const init = buildFetchInit(request, {}, AbortSignal.timeout(1_000)) as {
       tls?: { rejectUnauthorized: boolean };
-      dispatcher?: unknown;
     };
     expect(init.tls).toEqual({ rejectUnauthorized: false });
-    expect(init.dispatcher).not.toBe(getSharedDispatcher());
   });
 
   test('ALTERTABLE_IGNORE_SSL_ERRORS disables verification without the flag', () => {
@@ -455,7 +432,7 @@ describe('httpSendStream mocks', () => {
     const stream = await httpSendStream({
       method: 'POST',
       url: 'https://example.com/query',
-      authHeader: 'Authorization: Bearer test',
+      authorization: 'Bearer test',
       body: '{}',
     });
 
@@ -489,7 +466,7 @@ describe('httpSendStream live timeouts', () => {
         return new Response(
           new ReadableStream<Uint8Array>({
             async start(controller) {
-              await delay(20);
+              await sleep(20);
               if (signal?.aborted) {
                 controller.error(new Error('stream was aborted'));
                 return;
@@ -508,7 +485,7 @@ describe('httpSendStream live timeouts', () => {
       const stream = await httpSendStream({
         method: 'POST',
         url: 'https://example.com/query',
-        authHeader: 'Authorization: Bearer test',
+        authorization: 'Bearer test',
         body: '{}',
         connectTimeoutMs: 5,
         readTimeoutMs: 0,
@@ -556,7 +533,7 @@ describe('httpSendStream live timeouts', () => {
       const stream = await httpSendStream({
         method: 'POST',
         url: 'https://example.com/query',
-        authHeader: 'Authorization: Bearer test',
+        authorization: 'Bearer test',
         body: '{}',
         connectTimeoutMs: 50,
         readTimeoutMs: 5,
@@ -598,7 +575,7 @@ describe('httpSendStream live timeouts', () => {
       await httpSendStream({
         method: 'POST',
         url: 'https://example.com/query',
-        authHeader: 'Authorization: Bearer test',
+        authorization: 'Bearer test',
         body: '{}',
         connectTimeoutMs: 5,
         readTimeoutMs: 0,
@@ -650,7 +627,7 @@ describe('httpSendStream live timeouts', () => {
         httpSendStream({
           method: 'POST',
           url: 'https://example.com/query',
-          authHeader: 'Authorization: Bearer test',
+          authorization: 'Bearer test',
           body: '{}',
           connectTimeoutMs: 50,
           readTimeoutMs: 5,
@@ -682,7 +659,7 @@ describe('httpSendStream live timeouts', () => {
       const stream = await httpSendStream({
         method: 'POST',
         url: 'https://example.com/query',
-        authHeader: 'Authorization: Bearer test',
+        authorization: 'Bearer test',
         body: '{}',
         connectTimeoutMs: 50,
         readTimeoutMs: 50,
@@ -702,23 +679,23 @@ describe('httpSendStream live timeouts', () => {
 });
 
 describe('debug response redaction', () => {
-  test('redactResponseBodyForDebug removes password fields from JSON', () => {
+  test('redactBody removes password fields from JSON', () => {
     const body = JSON.stringify({
       credential: { id: 'c1' },
       password: 'leaked-secret',
     });
-    const redacted = redactResponseBodyForDebug(body);
+    const redacted = redactBody(body, 2);
     expect(redacted).not.toContain('leaked-secret');
     expect(redacted).toContain('[REDACTED]');
   });
 
-  test('redactResponseBodyForDebug redacts OAuth access and refresh tokens', () => {
+  test('redactBody redacts OAuth access and refresh tokens', () => {
     const body = JSON.stringify({
       access_token: 'acc-leak',
       refresh_token: 'ref-leak',
       token_type: 'Bearer',
     });
-    const redacted = redactResponseBodyForDebug(body);
+    const redacted = redactBody(body, 2);
     expect(redacted).not.toContain('acc-leak');
     expect(redacted).not.toContain('ref-leak');
     expect(redacted).toContain('[REDACTED]');
@@ -759,7 +736,7 @@ describe('retry-after header', () => {
       const response = await send({
         method: 'GET',
         url: 'https://example.com/retry-after',
-        authHeader: 'Authorization: Bearer test',
+        authorization: 'Bearer test',
       });
       const elapsedMs = Date.now() - startMs;
 

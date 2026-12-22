@@ -1,13 +1,21 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { configGet, configSet } from '@/lib/config.ts';
 import {
+  ensureProfileExists,
   getActiveProfileName,
   listProfileNames,
   setActiveProfile,
+  configGet,
+  configSet,
 } from '@/lib/profile-store.ts';
 import { secretGet, secretSet } from '@/lib/secrets.ts';
 import { runCommandWithTestRuntime } from '@/test-utils/cli.ts';
@@ -38,6 +46,24 @@ describe('logout command', () => {
     expect(secretGet('api-key', 'default')).toBe('');
     expect(existsSync(join(testHome, 'profiles'))).toBe(false);
   });
+
+  test.skipIf(process.platform === 'win32')(
+    'reports a configuration path it cannot remove',
+    async () => {
+      ensureProfileExists('default');
+      chmodSync(testHome, 0o500);
+      try {
+        await runCommandWithTestRuntime(['logout']);
+        throw new Error('Expected logout to fail');
+      } catch (error) {
+        expect((error as Error).message).toContain(
+          'Unable to remove configuration file'
+        );
+      } finally {
+        chmodSync(testHome, 0o700);
+      }
+    }
+  );
 
   test('--except-current keeps the active profile and removes the others', async () => {
     configSet('api_key_env', 'production', 'keeper');
@@ -91,6 +117,23 @@ describe('logout command', () => {
     expect(getActiveProfileName()).toBe('keeper');
     expect(listProfileNames()).toEqual(['keeper']);
     expect(secretGet('api-key', 'keeper')).toBe('atm_keeper');
+  });
+
+  test('--except-current falls back to default when the active profile is gone', async () => {
+    configSet('api_key_env', 'staging', 'other');
+    setActiveProfile('other');
+    configSet('api_key_env', 'production', 'gone');
+    setActiveProfile('gone');
+    rmSync(join(testHome, 'profiles', 'gone'), { recursive: true });
+    rmSync(join(testHome, 'profiles', 'default'), {
+      recursive: true,
+      force: true,
+    });
+
+    await runCommandWithTestRuntime(['logout', '--except-current']);
+
+    expect(getActiveProfileName()).toBe('default');
+    expect(listProfileNames()).toEqual(['default']);
   });
 
   test('--except-current succeeds when there is nothing else to clear', async () => {

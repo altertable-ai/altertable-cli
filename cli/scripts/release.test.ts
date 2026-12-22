@@ -3,7 +3,10 @@ import { copyFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { NPM_BUNDLE_PATH } from '@/../scripts/npm-bundle.ts';
+import {
+  NPM_BUNDLE_OPTIONS,
+  NPM_BUNDLE_PATH,
+} from '@/../scripts/npm-bundle.ts';
 import {
   githubReleasePublishCommand,
   githubReleaseUploadCommand,
@@ -32,18 +35,15 @@ import {
   compileCommand,
   expectedReleaseTag,
   HARDENED_COMPILE_FLAGS,
-  JAVASCRIPT_BUNDLE_OPTIONS,
   nativeReleaseTarget,
   readToolchainContract,
   RELEASE_MANIFEST_SCHEMA_VERSION,
   darwinSignatureCommand,
   signatureVerificationCommand,
-  stageCommandReferenceAssets,
   SUPPORTED_BUN_RUNTIME_RANGE,
   writeReleaseMetadata,
 } from '@/../scripts/release.ts';
-import { UpdaterConfig } from '@/lib/updater-config.ts';
-import { releaseAssetName } from '@/lib/updater.ts';
+import { releaseAssetName } from '@/lib/update/releases.ts';
 import { VERSION } from '@/version.ts';
 
 const temporaryDirectories: string[] = [];
@@ -123,9 +123,6 @@ describe('release target manifest', () => {
     expect(
       RELEASE_TARGETS.find(target => target.platform === 'linux-x64')?.bunTarget
     ).toBe('bun-linux-x64-baseline');
-    expect(Object.keys(UpdaterConfig.releasePlatforms).sort()).toEqual(
-      RELEASE_TARGETS.map(target => target.platform).sort()
-    );
     for (const target of RELEASE_TARGETS) {
       expect(releaseAssetName(target.platform)).toBe(target.asset);
     }
@@ -307,7 +304,7 @@ describe('release metadata', () => {
     ).toEqual({
       builder: 'bun-build',
       bunVersion: Bun.version,
-      ...JAVASCRIPT_BUNDLE_OPTIONS,
+      ...NPM_BUNDLE_OPTIONS,
     });
     const documentationArtifacts = metadata.artifacts.filter(
       ({ kind }) => kind === 'documentation'
@@ -348,25 +345,6 @@ describe('release metadata', () => {
     expect(await fileSha256(releaseBundle)).toBe(
       await fileSha256(NPM_BUNDLE_PATH)
     );
-  });
-
-  test('stages version-matched CLI reference assets', async () => {
-    const directory = await mkdtemp(
-      join(tmpdir(), 'altertable-release-reference-test-')
-    );
-    temporaryDirectories.push(directory);
-
-    const artifacts = await stageCommandReferenceAssets(directory);
-
-    expect(artifacts.map(({ file }) => file)).toEqual([
-      RELEASE_CLI_REFERENCE_ASSET,
-      RELEASE_CLI_REFERENCE_SCHEMA_ASSET,
-    ]);
-    for (const artifact of artifacts) {
-      expect(await fileSha256(join(directory, artifact.file))).toBe(
-        await fileSha256(join(repositoryRoot, artifact.file))
-      );
-    }
   });
 });
 
@@ -966,7 +944,7 @@ describe('release infrastructure wiring', () => {
       await readFile(join(repositoryRoot, 'cli/package.json'), 'utf8')
     ) as { dependencies: Record<string, string>; engines: { bun: string } };
     const openapiSpec = await readFile(
-      join(repositoryRoot, 'cli/src/lib/openapi-spec.ts'),
+      join(repositoryRoot, 'cli/src/commands/api/lib/openapi-spec.ts'),
       'utf8'
     );
 

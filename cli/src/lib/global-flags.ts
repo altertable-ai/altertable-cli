@@ -1,5 +1,5 @@
-import type { CliContext } from '@/context.ts';
 import { copyProcessEnv } from '@/lib/env.ts';
+import type { CliContext } from '@/lib/runtime.ts';
 import { parseTimeoutSeconds } from '@/lib/timeout-args.ts';
 
 export const AGENT_ENV_VARIABLES = [

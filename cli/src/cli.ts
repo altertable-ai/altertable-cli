@@ -1,42 +1,34 @@
 #!/usr/bin/env bun
+import { existsSync } from 'node:fs';
+
 import { buildTopLevelCommands } from '@/commands/index.ts';
-import {
-  getCliContext,
-  getBootstrapCliContext,
-  isJsonOutput,
-  setCliContext,
-} from '@/context.ts';
 import {
   executeCommand,
   resolveCommandSelection,
 } from '@/lib/command-parser.ts';
 import { defineArguments, defineCommand, type Command } from '@/lib/command.ts';
-import { findEarlyBootstrapExit } from '@/lib/early-bootstrap.ts';
+import { configFile } from '@/lib/config-files.ts';
 import { validateEnvironment } from '@/lib/env.ts';
 import {
   CliError,
+  CommandParseError,
   EXIT_SUCCESS,
   getCliExitCode,
-  isCommandParseError,
   shouldShowCommandExamplesOnError,
 } from '@/lib/errors.ts';
 import {
   mergeGlobalFlagsFromArgs,
   parseGlobalOutputFlags,
 } from '@/lib/global-flags.ts';
-import { createCliRuntime, setCliRuntime } from '@/lib/runtime.ts';
-import { maybeShowUpdateNotice } from '@/lib/updater.ts';
-import {
-  resolveSubCommandForUsage,
-  showAltertableUsage,
-  showCommandExamplesForArgs,
-} from '@/lib/usage.ts';
+import { profilesDir, resolveProfileReference } from '@/lib/profile-store.ts';
+import { getCliContext, isJsonOutput, setCliContext } from '@/lib/runtime.ts';
+import { maybeShowUpdateNotice } from '@/lib/update/check.ts';
+import { showAltertableUsage, showCommandExamples } from '@/lib/usage.ts';
 import {
   renderCliError,
   renderCliErrorDetails,
   renderCliErrorJson,
 } from '@/ui/error.ts';
-import { applyTerminalColorFromContext } from '@/ui/terminal/styles.ts';
 import { VERSION } from '@/version.ts';
 
 const ROOT_ARGS = defineArguments({
@@ -123,7 +115,12 @@ export function buildMainCommand(): Command {
     args: ROOT_ARGS,
     subcommands: topLevelCommands,
     run({ args }) {
-      setCliContext(mergeGlobalFlagsFromArgs(getCliContext(), args));
+      const context = mergeGlobalFlagsFromArgs(getCliContext(), args);
+      setCliContext(context);
+      // Reject a wrong profile selection even for commands that need no profile.
+      if (existsSync(configFile()) || existsSync(profilesDir())) {
+        resolveProfileReference(context.profile);
+      }
     },
   });
 
@@ -131,10 +128,6 @@ export function buildMainCommand(): Command {
 }
 
 const main = buildMainCommand();
-
-const initialContext = getBootstrapCliContext();
-applyTerminalColorFromContext(initialContext);
-setCliRuntime(createCliRuntime(initialContext));
 
 function handleCliError(error: unknown): number {
   const context = getCliContext();
@@ -162,58 +155,58 @@ async function bootstrap(): Promise<number> {
     // Activate only non-throwing output flags before parsing the full invocation.
     // This preserves JSON errors while keeping profiles and timeouts inside the
     // command parser's error boundary.
-    const earlyContext = parseGlobalOutputFlags(rawArgs);
-    applyTerminalColorFromContext(earlyContext);
-    setCliContext(earlyContext);
+    setCliContext(parseGlobalOutputFlags(rawArgs));
 
-    const earlyExit = findEarlyBootstrapExit(rawArgs);
-    if (earlyExit?.id === 'help') {
-      const [command, parent] = await resolveSubCommandForUsage(main, rawArgs);
-      await showAltertableUsage(command, parent, main);
+    if (requestsHelp(rawArgs)) {
+      const selection = resolveCommandSelection(main, rawArgs);
+      showAltertableUsage(selection, main);
       await maybeShowUpdateNotice({
         context: getCliContext(),
-        commandName:
-          (await resolveCommandSelection(main, rawArgs)).commandPath.at(0) ??
-          'help',
+        commandName: selection.commandPath.at(0) ?? 'help',
       });
       return EXIT_SUCCESS;
     }
 
-    if (earlyExit?.id === 'version') {
+    if (requestsVersion(rawArgs)) {
       console.log(VERSION);
       return EXIT_SUCCESS;
     }
 
     validateEnvironment();
     const selection = await executeCommand(main, rawArgs);
-    if (
-      selection.command !== main &&
-      !selection.command.run &&
-      selection.command.subcommands
-    ) {
-      await showAltertableUsage(selection.command, selection.parent, main);
-    }
+    if (!selection.command.run) showAltertableUsage(selection, main);
     await maybeShowUpdateNotice({
       context: getCliContext(),
       commandName: selection.commandPath.at(0),
     });
     return selection.exitCode;
   } catch (error) {
-    const showExamplesOnHumanOutput = !isJsonOutput(getCliContext());
-
-    if (isCommandParseError(error)) {
-      const [command, parent] = await resolveSubCommandForUsage(main, rawArgs);
-      if (showExamplesOnHumanOutput) {
-        await showAltertableUsage(command, parent);
+    if (!isJsonOutput(getCliContext())) {
+      const selection = resolveCommandSelection(main, rawArgs);
+      if (error instanceof CommandParseError) {
+        showAltertableUsage(selection, main);
+      } else if (shouldShowCommandExamplesOnError(error)) {
+        showCommandExamples(selection.command);
       }
-    } else if (
-      showExamplesOnHumanOutput &&
-      shouldShowCommandExamplesOnError(error)
-    ) {
-      await showCommandExamplesForArgs(main, rawArgs);
     }
     return handleCliError(error);
   }
+}
+
+function requestsHelp(rawArgs: readonly string[]): boolean {
+  const separatorIndex = rawArgs.indexOf('--');
+  const options =
+    separatorIndex === -1 ? rawArgs : rawArgs.slice(0, separatorIndex);
+  return (
+    rawArgs.length === 0 ||
+    options.some(token => token === '--help' || token === '-h')
+  );
+}
+
+function requestsVersion(rawArgs: readonly string[]): boolean {
+  return (
+    rawArgs.length === 1 && (rawArgs[0] === '--version' || rawArgs[0] === '-v')
+  );
 }
 
 if (import.meta.main) {

@@ -1,7 +1,10 @@
 import { buildMainCommand } from '@/cli.ts';
-import type { CliContext } from '@/context.ts';
 import { executeCommand } from '@/lib/command-parser.ts';
-import { createCliRuntime, type CliRuntime } from '@/lib/runtime.ts';
+import {
+  type CliContext,
+  type CliRuntime,
+  createCliRuntime,
+} from '@/lib/runtime.ts';
 import { runWithCliRuntime } from '@/test-utils/runtime.ts';
 
 export type CliTestHarness = {

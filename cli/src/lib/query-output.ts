@@ -1,135 +1,82 @@
-import { CliError } from '@/lib/errors.ts';
-import type { LakehouseApiQueryFormat } from '@/lib/lakehouse/query.ts';
-import { writePagedOutput, type PagerOptions } from '@/lib/pager.ts';
-import { writeQueryDestination } from '@/lib/query-destination.ts';
+import type { PagerMode } from '@/lib/config.ts';
+import type {
+  LakehouseQueryResult,
+  LakehouseRow,
+} from '@/lib/lakehouse-ndjson.ts';
+import { writePagedOutput } from '@/lib/pager.ts';
 import {
-  defaultDisplayOptions,
-  formatQueryCellRaw,
-  getQueryColumnNames,
+  queryCellValue,
+  queryColumns,
   renderQueryHumanOutput,
   renderQueryMarkdown,
   type QueryDisplayOptions,
 } from '@/lib/query-format.ts';
+import { redactPasswordFieldInText } from '@/lib/redact.ts';
 import type { OutputSink } from '@/lib/runtime.ts';
 
-export type { LakehouseApiQueryFormat };
-export type QueryResultFormat =
-  | 'human'
-  | 'json'
-  | LakehouseApiQueryFormat
-  | 'markdown';
+/** Formats the CLI renders itself from a parsed result. */
+export type RenderedQueryFormat = 'human' | 'csv' | 'markdown';
 
-const API_NATIVE_QUERY_FORMATS = new Set<string>(['csv', 'jsonl', 'parquet']);
-
-export function isApiNativeQueryFormat(
-  format: QueryResultFormat
-): format is LakehouseApiQueryFormat {
-  return API_NATIVE_QUERY_FORMATS.has(format);
-}
-
-export function csvEscapeCell(value: unknown): string {
-  const text = formatQueryCellRaw(value);
-  if (/[",\n\r]/.test(text)) {
-    return `"${text.replace(/"/g, '""')}"`;
-  }
-  return text;
-}
-
-export function renderQueryCsv(
-  result: import('./lakehouse-ndjson.ts').LakehouseQueryResult
-): string {
-  const columnNames = getQueryColumnNames(result);
-  const lines: string[] = [];
-
-  if (columnNames.length > 0) {
-    lines.push(columnNames.map(csvEscapeCell).join(','));
-  }
-
-  for (const row of result.rows) {
-    if (Array.isArray(row)) {
-      lines.push(row.map(csvEscapeCell).join(','));
-    } else {
-      lines.push(columnNames.map(name => csvEscapeCell(row[name])).join(','));
-    }
-  }
-
-  return lines.join('\n');
-}
-
-export function renderQueryJson(
-  result: import('./lakehouse-ndjson.ts').LakehouseQueryResult
-): string {
-  return JSON.stringify(result, null, 2);
-}
-
-export function renderQueryOutputText(
-  result: import('./lakehouse-ndjson.ts').LakehouseQueryResult,
-  format: QueryResultFormat,
-  displayOptions?: QueryDisplayOptions
-): string {
-  if (format === 'json') {
-    return renderQueryJson(result);
-  }
-  if (format === 'csv') {
-    return renderQueryCsv(result);
-  }
-  if (format === 'markdown') {
-    const columnNames = getQueryColumnNames(result);
-    return renderQueryMarkdown(
-      result,
-      columnNames,
-      displayOptions ?? defaultDisplayOptions()
-    );
-  }
-  if (isApiNativeQueryFormat(format)) {
-    throw new CliError(
-      `Format ${format} must be streamed from the lakehouse API.`
-    );
-  }
-  return renderQueryHumanOutput(
-    result,
-    displayOptions ?? defaultDisplayOptions()
-  );
-}
-
-export type QueryOutputOptions = {
-  format: QueryResultFormat;
+type QueryOutputOptions = {
+  format: RenderedQueryFormat;
   displayOptions: QueryDisplayOptions;
-  pagerOptions: PagerOptions;
+  pagerMode: PagerMode;
+  outputPath?: string;
 };
 
 export async function writeQueryOutput(
-  result: import('./lakehouse-ndjson.ts').LakehouseQueryResult,
+  result: LakehouseQueryResult,
   sink: OutputSink,
-  {
-    format,
-    displayOptions,
-    pagerOptions,
-    outputPath,
-  }: QueryOutputOptions & {
-    outputPath?: string;
-  }
+  { format, displayOptions, pagerMode, outputPath }: QueryOutputOptions
 ): Promise<void> {
-  const effectiveFormat = sink.json ? 'json' : format;
-  if (effectiveFormat === 'json' && outputPath === undefined) {
+  if (outputPath !== undefined) {
+    const text = sink.json
+      ? JSON.stringify(result, null, 2)
+      : renderQueryOutput(result, format, displayOptions);
+    await Bun.write(outputPath, text.endsWith('\n') ? text : `${text}\n`);
+    return;
+  }
+  if (sink.json) {
     sink.writeJson(result);
     return;
   }
-
-  const outputText = renderQueryOutputText(
-    result,
-    effectiveFormat,
-    displayOptions
-  );
-  if (outputPath !== undefined) {
-    await writeQueryDestination(outputText, { outputPath });
-    return;
+  const text = renderQueryOutput(result, format, displayOptions);
+  if (format === 'human') {
+    await writePagedOutput(text, sink, pagerMode);
+  } else {
+    sink.writeHuman(text);
   }
+}
 
-  if (effectiveFormat === 'human') {
-    await writePagedOutput(outputText, pagerOptions, sink);
-    return;
+export function renderQueryOutput(
+  result: LakehouseQueryResult,
+  format: RenderedQueryFormat,
+  displayOptions: QueryDisplayOptions
+): string {
+  if (format === 'csv') return renderQueryCsv(result);
+  if (format === 'markdown') {
+    return renderQueryMarkdown(result, displayOptions.columns);
   }
+  return renderQueryHumanOutput(result, displayOptions);
+}
 
-  sink.writeHuman(outputText);
+function renderQueryCsv(result: LakehouseQueryResult): string {
+  const columns = queryColumns(result);
+  const readRow = (row: LakehouseRow) =>
+    columns.map(column => queryCellValue(row, column));
+  const records = [
+    ...(columns.length > 0 ? [columns.map(({ name }) => name)] : []),
+    ...result.rows.map(readRow),
+  ];
+  return records.map(record => record.map(csvCell).join(',')).join('\n');
+}
+
+function csvCell(value: unknown): string {
+  let text = '';
+  if (typeof value === 'string') {
+    text = redactPasswordFieldInText(value);
+  } else if (value !== null && value !== undefined) {
+    text = JSON.stringify(value);
+  }
+  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }

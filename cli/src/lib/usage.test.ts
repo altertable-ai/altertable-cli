@@ -5,15 +5,15 @@ import { join } from 'node:path';
 
 import { buildMainCommand } from '@/cli.ts';
 import { buildCompletionSpec } from '@/commands/completion/lib/spec.ts';
-import { getBootstrapCliContext } from '@/context.ts';
+import { resolveCommandSelection } from '@/lib/command-parser.ts';
 import { defineCommand } from '@/lib/command.ts';
-import { configureRunSet } from '@/lib/profile-configure-core.ts';
-import { createCliRuntime, setCliRuntime } from '@/lib/runtime.ts';
+import { configureProfile } from '@/lib/profile-configure.ts';
 import {
-  buildStructuredHelp,
-  renderAltertableUsage,
-  resolveSubCommandForUsage,
-} from '@/lib/usage.ts';
+  createCliRuntime,
+  getCliContext,
+  setCliRuntime,
+} from '@/lib/runtime.ts';
+import { buildStructuredHelp, renderAltertableUsage } from '@/lib/usage.ts';
 import { runWithCliRuntime } from '@/test-utils/runtime.ts';
 import {
   forceTerminalColorForTests,
@@ -30,7 +30,10 @@ import { VERSION } from '@/version.ts';
 
 describe('renderAltertableUsage', () => {
   test('groups root commands before global flags in a custom help panel', async () => {
-    const usage = await renderAltertableUsage(buildMainCommand());
+    const usage = renderAltertableUsage({
+      command: buildMainCommand(),
+      commandPath: [],
+    });
 
     expect(usage.replace(/\s+/g, ' ')).toContain(
       `Altertable CLI v${VERSION} • Query and manage your data platform from the terminal.`
@@ -71,7 +74,10 @@ describe('renderAltertableUsage', () => {
       configurable: true,
     });
     try {
-      const usage = await renderAltertableUsage(buildMainCommand());
+      const usage = renderAltertableUsage({
+        command: buildMainCommand(),
+        commandPath: [],
+      });
       expect(usage).toContain(
         `    catalog     Manage catalogs (databases and connections) in the current\n${' '.repeat(16)}environment.`
       );
@@ -93,7 +99,10 @@ describe('renderAltertableUsage', () => {
       configurable: true,
     });
     try {
-      const usage = await renderAltertableUsage(buildMainCommand());
+      const usage = renderAltertableUsage({
+        command: buildMainCommand(),
+        commandPath: [],
+      });
       expect(
         usage.split('\n').every(line => getVisibleTextWidth(line) <= 40)
       ).toBe(true);
@@ -114,19 +123,17 @@ describe('renderAltertableUsage', () => {
       },
     });
 
-    const usage = await renderAltertableUsage(command);
+    const usage = renderAltertableUsage({ command, commandPath: ['demo'] });
     expect(usage).toContain('Demo command.');
-    expect(usage).toContain('Usage\n    demo');
+    expect(usage).toContain('Usage\n    altertable demo');
     expect(usage).toContain('Examples');
     expect(usage).toContain('altertable demo --flag value');
   });
 
   test('renders nested command help', async () => {
     const main = buildMainCommand();
-    const [command, parent] = await resolveSubCommandForUsage(main, [
-      'profile',
-    ]);
-    const usage = await renderAltertableUsage(command, parent);
+    const selection = resolveCommandSelection(main, ['profile']);
+    const usage = renderAltertableUsage(selection);
 
     expect(usage).toContain('Manage named profiles and stored credentials.');
     expect(usage).toContain(
@@ -147,10 +154,8 @@ describe('renderAltertableUsage', () => {
     forceTerminalColorForTests();
     try {
       const main = buildMainCommand();
-      const [command, parent] = await resolveSubCommandForUsage(main, [
-        'profile',
-      ]);
-      const usage = await renderAltertableUsage(command, parent);
+      const selection = resolveCommandSelection(main, ['profile']);
+      const usage = renderAltertableUsage(selection);
 
       expect(usage).toContain(
         `    Use ${renderDisplayText([span('altertable profile <command> --help', 'accent')])} for more information about a command.`
@@ -184,18 +189,18 @@ describe('renderAltertableUsage', () => {
       },
     });
 
-    const usage = await renderAltertableUsage(command);
+    const usage = renderAltertableUsage({ command, commandPath: ['demo'] });
     expect(usage).toContain('visible');
     expect(usage).not.toContain('advanced');
   });
 
   test('resolves api command examples for unknown endpoint errors', async () => {
     const main = buildMainCommand();
-    const [command] = await resolveSubCommandForUsage(main, [
+    const selection = resolveCommandSelection(main, [
       'api',
       '/environments/production',
     ]);
-    const usage = await renderAltertableUsage(command, main);
+    const usage = renderAltertableUsage(selection);
 
     expect(usage).toContain('altertable api /whoami');
     expect(usage).toContain(
@@ -205,8 +210,8 @@ describe('renderAltertableUsage', () => {
 
   test('builds stable structured help for agents', async () => {
     const main = buildMainCommand();
-    const [query, parent] = await resolveSubCommandForUsage(main, ['query']);
-    const help = await buildStructuredHelp(query, parent, main);
+    const query = resolveCommandSelection(main, ['query']);
+    const help = buildStructuredHelp(query, main);
 
     expect(help.command).toBe('altertable query');
     expect(help.usage).toEqual([
@@ -241,20 +246,16 @@ describe('renderAltertableUsage', () => {
 
   test('renders direct operands and subcommands as alternative invocation forms', async () => {
     const main = buildMainCommand();
-    const [query, queryParent] = await resolveSubCommandForUsage(main, [
-      'query',
-    ]);
-    const [append, appendParent] = await resolveSubCommandForUsage(main, [
-      'append',
-    ]);
+    const query = resolveCommandSelection(main, ['query']);
+    const append = resolveCommandSelection(main, ['append']);
 
-    const queryUsage = await renderAltertableUsage(query, queryParent);
+    const queryUsage = renderAltertableUsage(query);
     expect(queryUsage).toContain(
       'Usage\n    altertable query [flags] <STATEMENT>\n    altertable query list|show|top|cancel'
     );
     expect(queryUsage).not.toContain('[STATEMENT] show|cancel');
 
-    const appendHelp = await buildStructuredHelp(append, appendParent, main);
+    const appendHelp = buildStructuredHelp(append, main);
     expect(appendHelp.usage).toEqual([
       'altertable append [flags] <DATA>',
       'altertable append status',
@@ -266,15 +267,10 @@ describe('renderAltertableUsage', () => {
 
   test('shares finite positional values with human and structured help', async () => {
     const main = buildMainCommand();
-    const [generate, parent] = await resolveSubCommandForUsage(main, [
-      'completion',
-      'generate',
-    ]);
+    const generate = resolveCommandSelection(main, ['completion', 'generate']);
 
-    expect(await renderAltertableUsage(generate, parent)).toContain(
-      '<BASH|FISH|ZSH>'
-    );
-    expect(await buildStructuredHelp(generate, parent, main)).toMatchObject({
+    expect(renderAltertableUsage(generate)).toContain('<BASH|FISH|ZSH>');
+    expect(buildStructuredHelp(generate, main)).toMatchObject({
       arguments: [
         expect.objectContaining({
           name: 'shell',
@@ -286,7 +282,7 @@ describe('renderAltertableUsage', () => {
 
   test('keeps root flags exclusively in global options', async () => {
     const main = buildMainCommand();
-    const help = await buildStructuredHelp(main, undefined, main);
+    const help = buildStructuredHelp({ command: main, commandPath: [] }, main);
 
     expect(help.command).toBe('altertable');
     expect(help.options).toEqual([]);
@@ -322,27 +318,19 @@ describe('renderAltertableUsage', () => {
       subcommands: { inspect },
     });
 
-    expect(await renderAltertableUsage(inspect)).toContain(
-      'Inspect a managed resource.'
-    );
-    expect(await renderAltertableUsage(inspect)).toContain(
-      'altertable inspect catalog'
-    );
-    expect(await buildStructuredHelp(inspect)).toMatchObject({
-      command: 'inspect',
+    const selection = resolveCommandSelection(root, ['show']);
+    const usage = renderAltertableUsage(selection);
+    expect(usage).toContain('Inspect a managed resource.');
+    expect(usage).toContain('altertable inspect catalog');
+    expect(buildStructuredHelp(selection, root)).toMatchObject({
+      command: 'altertable inspect',
       aliases: ['show'],
       description: 'Inspect a managed resource.',
       examples: ['altertable inspect catalog'],
     });
-    expect((await buildCompletionSpec(root)).subcommands).toEqual([
-      expect.objectContaining({
-        name: 'inspect',
-        description: 'Inspect a managed resource.',
-      }),
-      expect.objectContaining({
-        name: 'show',
-        description: 'Inspect a managed resource.',
-      }),
+    expect(buildCompletionSpec(root).root.subcommands).toEqual([
+      'inspect',
+      'show',
     ]);
   });
 });
@@ -371,13 +359,13 @@ describe('renderAltertableUsage active context', () => {
     process.env.ALTERTABLE_CONFIG_HOME = testHome;
     process.env.ALTERTABLE_SECRET_BACKEND = 'file';
 
-    const runtime = createCliRuntime(getBootstrapCliContext());
+    const runtime = createCliRuntime(getCliContext());
     await runWithCliRuntime(runtime, async () => {
-      await configureRunSet({ apiKey: 'atm_test', env: 'production' });
+      await configureProfile({ apiKey: 'atm_test', env: 'production' });
       setCliRuntime(runtime);
       const main = buildMainCommand();
-      const [command] = await resolveSubCommandForUsage(main, ['query']);
-      const usage = await renderAltertableUsage(command, main);
+      const selection = resolveCommandSelection(main, ['query']);
+      const usage = renderAltertableUsage(selection);
       expect(usage).not.toContain('ENV');
     });
   });

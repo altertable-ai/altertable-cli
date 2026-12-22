@@ -103,7 +103,7 @@ for (const name of dataAppPackages.slice(1)) {
     lock.packages[name][0] = `${name}@0.70.0`;
     await writeFile(join(directory, 'bun.lock'), JSON.stringify(lock));
     await rejects(requirePublishedDataApp(directory), {
-      message: `bun.lock does not resolve the declared ${name} package. Run bun install before checking.`,
+      message: `bun.lock does not resolve the declared ${name} package. Run bun install and try again.`,
     });
     manifest.devDependencies[name] = '^0.70.0';
     lock.workspaces[''].devDependencies[name] = '^0.70.0';

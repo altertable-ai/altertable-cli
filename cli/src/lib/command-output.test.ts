@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { writeCommandOutput } from '@/lib/command-output.ts';
-import { createCliRuntime, type OutputSink } from '@/lib/runtime.ts';
+import { type OutputSink, createCliRuntime } from '@/lib/runtime.ts';
 
 function captureOutput(json: boolean): {
   stdout: string[];
@@ -19,10 +19,10 @@ function captureOutput(json: boolean): {
 }
 
 describe('writeCommandOutput', () => {
-  test('raw_api emits verbatim body in json mode', async () => {
+  test('tabular emits the verbatim body in json mode', async () => {
     const { stdout, sink } = captureOutput(true);
-    await writeCommandOutput({ kind: 'raw_api', body: '{"ok":true}' }, sink);
-    expect(stdout).toEqual(['{"ok":true}']);
+    await writeCommandOutput({ kind: 'tabular', body: '{ "ok": true }' }, sink);
+    expect(stdout).toEqual(['{ "ok": true }']);
   });
 
   test('normalized emits envelope in json mode', async () => {
@@ -37,28 +37,6 @@ describe('writeCommandOutput', () => {
     );
     expect(stdout).toEqual([
       JSON.stringify({ catalogs: [{ name: 'db' }] }, null, 2),
-    ]);
-  });
-
-  test('human emits text envelope in json mode', async () => {
-    const { stdout, sink } = captureOutput(true);
-    await writeCommandOutput(
-      { kind: 'human', text: 'configure show text' },
-      sink
-    );
-    expect(stdout).toEqual([
-      JSON.stringify({ text: 'configure show text' }, null, 2),
-    ]);
-  });
-
-  test('deleted emits json success object', async () => {
-    const { stdout, sink } = captureOutput(true);
-    await writeCommandOutput(
-      { kind: 'deleted', message: 'Deleted item.', id: 'item_1' },
-      sink
-    );
-    expect(stdout).toEqual([
-      JSON.stringify({ deleted: true, id: 'item_1' }, null, 2),
     ]);
   });
 

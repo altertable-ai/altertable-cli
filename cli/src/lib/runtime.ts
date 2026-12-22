@@ -1,18 +1,24 @@
-import { existsSync } from 'node:fs';
-
-import {
-  getBootstrapCliContextState,
-  isJsonOutput,
-  type CliContext,
-} from '@/lib/cli-context.ts';
-import { createCliSession, type CliSession } from '@/lib/cli-session.ts';
-import { configFile } from '@/lib/config.ts';
-import { profilesDir } from '@/lib/profile-store.ts';
 import { applyTerminalColorFromContext } from '@/ui/terminal/styles.ts';
 
-export type OutputSink = {
-  json: boolean;
+/** Global flags of the current invocation. */
+export type CliContext = {
   debug: boolean;
+  json: boolean;
+  agent: boolean;
+  noColor?: boolean;
+  profile?: string;
+  connectTimeoutMs?: number;
+  readTimeoutMs?: number;
+  ignoreSslErrors?: boolean;
+};
+
+export type CliRuntime = {
+  context: CliContext;
+  output: OutputSink;
+};
+
+export type OutputSink = {
+  readonly json: boolean;
   writeStderr(line: string): void;
   writeJson(data: unknown): void;
   writeRaw(body: string): void;
@@ -26,79 +32,64 @@ export type OutputSink = {
   writeMetadata(lines: string[]): void;
 };
 
-export type CliRuntime = {
-  context: CliContext;
-  output: OutputSink;
-  session?: CliSession;
-};
-
-let cliRuntime: CliRuntime | undefined;
-
-export function isCliRuntimeReady(): boolean {
-  return cliRuntime !== undefined;
-}
-
-function createDefaultOutputSink(context: CliContext): OutputSink {
-  const sink: OutputSink = {
-    json: isJsonOutput(context),
-    debug: context.debug,
-    writeStderr(line: string): void {
-      console.error(line);
-    },
-    writeJson(data: unknown): void {
-      console.log(JSON.stringify(data, null, 2));
-    },
-    writeRaw(body: string): void {
-      console.log(body);
-    },
-    async writeBytes(body: Uint8Array): Promise<void> {
-      // Avoid console.log: it UTF-8-decodes and appends a newline, which breaks parquet.
-      await Bun.write(Bun.stdout, body);
-    },
-    writeHuman(text: string): void {
-      console.log(text);
-    },
-    writeMetadata(lines: string[]): void {
-      if (sink.json) return;
-      for (const line of lines) {
-        console.error(line);
-      }
-    },
-  };
-  return sink;
-}
-
-export function createCliRuntime(context: CliContext): CliRuntime {
-  return {
-    context,
-    output: createDefaultOutputSink(context),
-  };
-}
+let cliRuntime = createCliRuntime({ debug: false, json: false, agent: false });
 
 export function getCliRuntime(): CliRuntime {
-  if (!cliRuntime) {
-    cliRuntime = createCliRuntime(getBootstrapCliContextState());
-  }
   return cliRuntime;
 }
 
+/** @internal Tests swap the runtime; commands receive theirs from the parser. */
 export function setCliRuntime(runtime: CliRuntime): void {
   cliRuntime = runtime;
 }
 
-export function refreshCliRuntimeContext(context: CliContext): void {
+export function getCliContext(): CliContext {
+  return cliRuntime.context;
+}
+
+export function setCliContext(context: CliContext): void {
   applyTerminalColorFromContext(context);
-  const runtime = getCliRuntime();
-  runtime.context = context;
-  runtime.output.json = isJsonOutput(context);
-  runtime.output.debug = context.debug;
-  if (existsSync(configFile()) || existsSync(profilesDir())) {
-    runtime.session = createCliSession(context);
-    return;
-  }
-  runtime.session = undefined;
+  cliRuntime.context = context;
 }
 
 export function getOutputSink(): OutputSink {
-  return getCliRuntime().output;
+  return cliRuntime.output;
+}
+
+export function isJsonOutput(context: CliContext = getCliContext()): boolean {
+  return context.json || context.agent;
+}
+
+export function createCliRuntime(context: CliContext): CliRuntime {
+  const runtime: CliRuntime = {
+    context,
+    output: {
+      get json() {
+        return isJsonOutput(runtime.context);
+      },
+      writeStderr(line) {
+        console.error(line);
+      },
+      writeJson(data) {
+        console.log(JSON.stringify(data, null, 2));
+      },
+      writeRaw(body) {
+        console.log(body);
+      },
+      async writeBytes(body) {
+        // Avoid console.log: it UTF-8-decodes and appends a newline, which breaks parquet.
+        await Bun.write(Bun.stdout, body);
+      },
+      writeHuman(text) {
+        console.log(text);
+      },
+      writeMetadata(lines) {
+        if (isJsonOutput(runtime.context)) return;
+        for (const line of lines) {
+          console.error(line);
+        }
+      },
+    },
+  };
+  return runtime;
 }

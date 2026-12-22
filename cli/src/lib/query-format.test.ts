@@ -3,20 +3,13 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { configFile, kvSet } from '@/lib/config.ts';
+import { configFile, kvSet } from '@/lib/config-files.ts';
 import { parseLakehouseQueryResponse } from '@/lib/lakehouse-ndjson.ts';
 import {
   defaultDisplayOptions,
-  formatQueryCell,
-  highlightJsonForTerminal,
-  renderQueryFooter,
   renderQueryHumanOutput,
   renderQueryMarkdown,
-  selectColumnNames,
-  truncateText,
-  truncateTextMiddle,
 } from '@/lib/query-format.ts';
-import { renderQueryCsv, renderQueryJson } from '@/lib/query-output.ts';
 import {
   forceTerminalColorForTests,
   restoreTerminalState,
@@ -96,127 +89,93 @@ const AGENT_EVENTS_RESULT = {
   ],
 };
 
-describe('truncateText', () => {
-  test('truncates long strings with ellipsis', () => {
-    expect(truncateText('hello world', 8)).toBe('hello w…');
+const UUID = '019ee8e4-1d79-77d9-8693-1f67732b184d';
+
+/** The text of one cell, without the truncation and padding of a table. */
+function cellText(value: unknown): string {
+  const markdown = renderQueryMarkdown({
+    metadata: {},
+    columns: ['value'],
+    rows: [[value]],
+  });
+  return /^\| value \|\n\| --- \|\n\| (.*) \|/s.exec(markdown)?.[1] ?? '';
+}
+
+/** One value in a table whose column is `width` wide. */
+function tableCell(value: unknown, width: number, name = 'v'): string {
+  const table = renderQueryHumanOutput(
+    { metadata: {}, columns: [name], rows: [[value]] },
+    { layout: 'table', maxColumnWidth: width, terminalWidth: 80 }
+  );
+  return table.split('\n')[3]?.slice(2, -2) ?? '';
+}
+
+describe('cell values', () => {
+  test('names missing and empty values', () => {
+    expect(cellText(null)).toBe('NULL');
+    expect(cellText(undefined)).toBe('NULL');
+    expect(cellText('')).toBe('""');
   });
 
-  test('truncates middle of long strings with ellipsis', () => {
-    expect(truncateTextMiddle('019ee8e4-1d79-77d9-8693-1f67732b184d', 16)).toBe(
-      '019ee8e4…32b184d'
-    );
-    expect(truncateTextMiddle('abcdef', 2)).toBe('a…');
-    expect(truncateTextMiddle('👨‍👩‍👧‍👦abc', 4)).toBe('👨‍👩‍👧‍👦…c');
-  });
-
-  test('truncates by terminal width without splitting wide characters', () => {
-    expect(truncateText('日本語', 4)).toBe('日…');
-    expect(getVisibleTextWidth(truncateText('日本語', 4))).toBeLessThanOrEqual(
-      4
-    );
-  });
-});
-
-describe('formatQueryCell', () => {
-  test('renders NULL for null values', () => {
-    expect(formatQueryCell(null, {})).toBe('NULL');
-    expect(formatQueryCell(undefined, {})).toBe('NULL');
-  });
-
-  test('shows full UUID strings without maxWidth', () => {
-    const uuid = '019ee8e4-1d79-77d9-8693-1f67732b184d';
-    expect(formatQueryCell(uuid, {})).toBe(uuid);
-    expect(formatQueryCell(uuid, { maxWidth: 16 })).toBe(
-      truncateTextMiddle(uuid, 16)
-    );
-  });
-
-  test('truncates long JSON strings when maxWidth is set', () => {
+  test('keeps long values whole outside of tables', () => {
     const json =
       '{"catalog_names":["altertable","sample_data"],"level":"overview"}';
-    expect(formatQueryCell(json, {})).toBe(json);
-    expect(formatQueryCell(json, { maxWidth: 20 })).toBe(
-      truncateText(json, 20)
-    );
+    expect(cellText(json)).toBe(json);
+    expect(cellText(UUID)).toBe(UUID);
   });
 
-  test('keeps short JSON objects intact when truncated', () => {
-    expect(formatQueryCell('{}', { maxWidth: 10 })).toBe('{}');
+  test('truncates table cells, and identifiers in the middle', () => {
+    expect(tableCell('hello world', 8)).toBe('hello w…');
+    expect(tableCell('{"level":"overview"}', 10)).toBe('{"level":…');
+    expect(tableCell('{}', 10)).toBe('{}');
+    expect(tableCell('日本語です', 8)).toBe('日本語…');
+    expect(tableCell(UUID, 16)).toBe('019ee8e4…32b184d');
+  });
+
+  test('widens a column to show NULL and empty values', () => {
+    expect(tableCell(null, 8, 'id')).toBe('NULL');
+    expect(tableCell('', 8, 'v')).toBe('""');
   });
 
   test('redacts sensitive keys inside JSON string cells', () => {
-    const output = formatQueryCell(
-      '{"password":"secret","nested":{"access_token":"token-value"},"id":9007199254740993,"name":"safe"}',
-      {}
-    );
-
-    expect(output).toBe(
+    expect(
+      cellText(
+        '{"password":"secret","nested":{"access_token":"token-value"},"id":9007199254740993,"name":"safe"}'
+      )
+    ).toBe(
       '{"password":"[REDACTED]","nested":{"access_token":"[REDACTED]"},"id":9007199254740993,"name":"safe"}'
     );
-    expect(output).not.toContain('secret');
-    expect(output).not.toContain('token-value');
-  });
-
-  test('appends relative time to timestamps while keeping absolute form', () => {
-    const timestamp = '2026-06-21T06:35:24.409Z';
-    const nowMs = Date.parse('2026-06-27T12:00:00.000Z');
-    const originalNow = Date.now;
-    Date.now = () => nowMs;
-    try {
-      expect(formatQueryCell(timestamp, { includeRelative: true })).toBe(
-        `${timestamp} 6 days ago`
-      );
-      expect(formatQueryCell(timestamp, {})).toBe(timestamp);
-    } finally {
-      Date.now = originalNow;
-    }
   });
 
   test('replaces partial password masking with a fixed placeholder', () => {
-    const requestedBy =
-      'password:************************************************dfcd8';
-    expect(formatQueryCell(requestedBy, {})).toBe('password: [MASKED]');
-    expect(formatQueryCell(requestedBy, { colorize: false })).toBe(
+    expect(cellText('password:********************************dfcd8')).toBe(
       'password: [MASKED]'
     );
   });
 
-  test('escapes terminal controls even when color is disabled', () => {
-    const output = formatQueryCell('safe\u001b]0;spoofed\u0007\nnext', {
-      colorize: false,
-    });
-
-    expect(output).toBe('safe\\x1b]0;spoofed\\x07\\x0anext');
-    expect(output).not.toContain('\u001b');
-    expect(output).not.toContain('\u0007');
+  test('escapes terminal controls', () => {
+    expect(cellText('safe\u001b]0;spoofed\u0007\nnext')).toBe(
+      'safe\\x1b]0;spoofed\\x07\\x0anext'
+    );
   });
 
-  test('dims false and empty string values when colorized', () => {
+  test('colors values by type', () => {
     enableTerminalColorForTests();
     try {
-      expect(formatQueryCell(false, { colorize: true })).toContain(
-        '\u001b[90m'
+      expect(tableCell(false, 8)).toContain('\u001b[90mfalse');
+      expect(tableCell(true, 8)).toContain('\u001b[35mtrue');
+      expect(tableCell('', 8)).toContain('\u001b[90m""');
+      expect(
+        tableCell('{"key":"value","n":42,"ok":true,"no":null}', 80)
+      ).toContain(
+        '{\u001b[96m"key"\u001b[39m:\u001b[34m"value"\u001b[39m,' +
+          '\u001b[96m"n"\u001b[39m:\u001b[33m42\u001b[39m,' +
+          '\u001b[96m"ok"\u001b[39m:\u001b[35mtrue\u001b[39m,' +
+          '\u001b[96m"no"\u001b[39m:\u001b[90mnull\u001b[39m}'
       );
-      expect(formatQueryCell(true, { colorize: true })).toContain('\u001b[35m');
-      expect(formatQueryCell('', { colorize: true })).toContain('\u001b[90m');
     } finally {
       restoreTerminalColorForTests();
     }
-  });
-});
-
-describe('selectColumnNames', () => {
-  test('filters to requested columns in order', () => {
-    expect(
-      selectColumnNames(['uuid', 'event', 'timestamp'], ['event', 'uuid'])
-    ).toEqual(['event', 'uuid']);
-  });
-
-  test('falls back to all columns when filter matches nothing', () => {
-    expect(selectColumnNames(['uuid', 'event'], ['missing'])).toEqual([
-      'uuid',
-      'event',
-    ]);
   });
 });
 
@@ -277,7 +236,6 @@ describe('renderQueryHumanOutput', () => {
         layout: 'table',
         maxColumnWidth: 16,
         terminalWidth: 80,
-        colorize: false,
       }
     );
     expect(output).toContain('019ee8e4…32b184d');
@@ -300,14 +258,12 @@ describe('renderQueryHumanOutput', () => {
   test('keeps wide cells inside the rendered table frame', () => {
     const output = renderQueryHumanOutput(
       { metadata: {}, columns: ['値'], rows: [{ 値: '日本語' }] },
-      { layout: 'table', maxColumnWidth: 4, terminalWidth: 80, colorize: false }
+      { layout: 'table', maxColumnWidth: 4, terminalWidth: 80 }
     );
 
     const tableLines = output.split('\n').filter(line => /^[┌├│└]/u.test(line));
     expect(tableLines.some(line => line.includes('日…'))).toBe(true);
-    expect(tableLines.every(line => getVisibleTextWidth(line) === 8)).toBe(
-      true
-    );
+    expect(new Set(tableLines.map(getVisibleTextWidth)).size).toBe(1);
   });
 
   test('pads expanded labels by terminal width', () => {
@@ -317,7 +273,7 @@ describe('renderQueryHumanOutput', () => {
         columns: ['日本語', 'id'],
         rows: [{ 日本語: 'value', id: 1 }],
       },
-      { layout: 'line', maxColumnWidth: 32, terminalWidth: 80, colorize: false }
+      { layout: 'line', maxColumnWidth: 32, terminalWidth: 80 }
     );
 
     expect(output).toContain('日本語: value');
@@ -341,7 +297,6 @@ describe('renderQueryHumanOutput', () => {
       layout: 'table',
       maxColumnWidth: 32,
       terminalWidth,
-      colorize: false,
     });
     expect(output).toContain('┌');
     expect(output.split('\n').some(line => line.length > terminalWidth)).toBe(
@@ -371,6 +326,18 @@ describe('renderQueryHumanOutput', () => {
     expect(output).toContain('event');
     expect(output).not.toContain('input');
     expect(output).not.toContain('timestamp');
+  });
+
+  test('column selection sets the order and ignores unknown names', () => {
+    const result = {
+      metadata: {},
+      columns: ['a', 'b', 'c'],
+      rows: [[1, 2, 3]],
+    };
+    expect(renderQueryMarkdown(result, ['c', 'x', 'a'])).toStartWith(
+      '| c | a |\n| --- | --- |\n| 3 | 1 |'
+    );
+    expect(renderQueryMarkdown(result, ['x'])).toStartWith('| a | b | c |');
   });
 
   test('shows all columns by default on wide results', () => {
@@ -440,7 +407,6 @@ describe('renderQueryHumanOutput', () => {
         layout: 'line',
         maxColumnWidth: 32,
         terminalWidth: 80,
-        colorize: true,
       });
       expect(output).toContain('\u001b[2m');
       expect(output).toContain('\u001b[35m');
@@ -502,7 +468,6 @@ describe('renderQueryHumanOutput', () => {
       layout: 'line',
       maxColumnWidth: 80,
       terminalWidth: 120,
-      colorize: false,
     });
     const ansiEscapePattern = new RegExp(
       `${String.fromCharCode(27)}\\[[0-9;]*m`,
@@ -523,7 +488,6 @@ describe('renderQueryHumanOutput', () => {
       layout: 'line',
       maxColumnWidth: 80,
       terminalWidth: 120,
-      colorize: false,
     });
     expect(output).toContain('event:');
     expect(output).not.toContain('#1');
@@ -557,7 +521,6 @@ describe('renderQueryHumanOutput', () => {
         layout: 'line',
         maxColumnWidth: 80,
         terminalWidth: 120,
-        colorize: true,
       });
       expect(output).toContain('\u001b[34m');
       expect(output).toContain('\u001b[35m');
@@ -569,145 +532,64 @@ describe('renderQueryHumanOutput', () => {
   });
 });
 
-describe('renderQueryFooter', () => {
-  test('includes row count, timing, and query_id', () => {
-    const footer = renderQueryFooter({
-      metadata: {
-        init_time_ms: 285,
-        query_id: '019ee8e4-1d79-77d9-8693-1f67732b184d',
-      },
-      columns: [],
-      rows: [{ id: 1 }, { id: 2 }],
-    });
-    expect(footer).toContain('2 rows in 285ms');
-    expect(footer).toContain('query_id:');
-    expect(footer).toContain('019ee8e4-1d79-77d9-8693-1f67732b184d');
+describe('renderQueryMarkdown', () => {
+  test('renders a pipe table with a summary comment', () => {
+    expect(
+      renderQueryMarkdown({
+        metadata: { init_time_ms: 285, query_id: 'query-1' },
+        columns: ['id', 'label'],
+        rows: [{ id: 1, label: 'a|b|c' }],
+      })
+    ).toBe(
+      [
+        '| id | label |',
+        '| --- | --- |',
+        '| 1 | a\\|b\\|c |',
+        '',
+        '<!-- 1 row in 285ms  query_id: query-1 -->',
+      ].join('\n')
+    );
   });
 
-  test('sanitizes query IDs without terminal color', () => {
+  test('keeps very long strings inside JSON cells', () => {
+    const long = 'x'.repeat(3_000_000);
+    const result = {
+      metadata: {},
+      columns: ['payload'],
+      rows: [[{ id: 1, long, last: 2 }]],
+    };
+
+    const output = renderQueryMarkdown(result);
+
+    expect(output.includes(`{"id":1,"long":"${long}","last":2}`)).toBe(true);
+  });
+
+  test('keeps a markdown header on one line', () => {
+    const output = renderQueryMarkdown({
+      metadata: {},
+      columns: ['first\nsecond'],
+      rows: [[1]],
+    });
+
+    expect(output).toStartWith('| first second |\n| --- |');
+  });
+
+  test('sanitizes query IDs', () => {
     const result = {
       metadata: { query_id: 'query\u001b]0;spoofed\u0007' },
       columns: [],
       rows: [],
     };
+    const queryId = 'query_id: query\\x1b]0;spoofed\\x07';
 
-    expect(renderQueryFooter(result, { colorize: false })).toContain(
-      'query_id: query\\x1b]0;spoofed\\x07'
-    );
+    expect(renderQueryMarkdown(result)).toBe(`<!-- 0 rows  ${queryId} -->`);
     expect(
-      renderQueryMarkdown(result, [], {
+      renderQueryHumanOutput(result, {
         layout: 'table',
         maxColumnWidth: 32,
         terminalWidth: 80,
-        colorize: false,
       })
-    ).toContain('query_id: query\\x1b]0;spoofed\\x07');
-  });
-});
-
-describe('CSV regression', () => {
-  test('renderQueryCsv keeps full JSON without ellipsis', () => {
-    const result = {
-      metadata: {},
-      columns: ['payload'],
-      rows: [{ payload: { key: 'value', nested: { deep: true } } }],
-    };
-    const csv = renderQueryCsv(result);
-    const dataLine = csv.split('\n')[1] ?? '';
-    const unquoted = dataLine.slice(1, -1).replace(/""/g, '"');
-    expect(unquoted).toBe('{"key":"value","nested":{"deep":true}}');
-    expect(csv).not.toContain('…');
-  });
-});
-
-describe('renderQueryMarkdown', () => {
-  test('renders GitHub-flavored pipe table with full values', () => {
-    const result = {
-      metadata: { init_time_ms: 285 },
-      columns: ['id', 'name'],
-      rows: [{ id: 1, name: 'Harbor Studio' }],
-    };
-    const output = renderQueryMarkdown(result, ['id', 'name'], {
-      layout: 'table',
-      maxColumnWidth: 32,
-      terminalWidth: 80,
-    });
-    expect(output).toContain('| id | name |');
-    expect(output).toContain('| --- | --- |');
-    expect(output).toContain('| 1 | Harbor Studio |');
-    expect(output).toContain('<!-- 1 row in 285ms -->');
-  });
-
-  test('escapes pipe characters in cells', () => {
-    const result = {
-      metadata: {},
-      columns: ['label'],
-      rows: [{ label: 'a|b' }],
-    };
-    const output = renderQueryMarkdown(result, ['label'], {
-      layout: 'table',
-      maxColumnWidth: 32,
-      terminalWidth: 80,
-    });
-    expect(output).toContain('a\\|b');
-  });
-});
-
-describe('highlightJsonForTerminal', () => {
-  let savedTest: string | undefined;
-  let savedCi: string | undefined;
-
-  beforeEach(() => {
-    savedTest = process.env.TEST;
-    savedCi = process.env.CI;
-  });
-
-  afterEach(() => {
-    if (savedTest === undefined) {
-      delete process.env.TEST;
-    } else {
-      process.env.TEST = savedTest;
-    }
-    if (savedCi === undefined) {
-      delete process.env.CI;
-    } else {
-      process.env.CI = savedCi;
-    }
-  });
-
-  test('returns input unchanged when disabled', () => {
-    const json = '{"key":"value","count":42}';
-    const output = highlightJsonForTerminal(json, false);
-    expect(output).toBe(json);
-    expect(output).not.toContain('\u001b');
-  });
-
-  test('adds ANSI codes when enabled', () => {
-    enableTerminalColorForTests();
-    try {
-      const json = '{"key":"value","count":42,"enabled":true,"missing":null}';
-      const output = highlightJsonForTerminal(json, true);
-      expect(output).toContain('\u001b[96m');
-      expect(output).toContain('\u001b[34m');
-      expect(output).toContain('\u001b[35m');
-      expect(output).toContain('\u001b[33m');
-      expect(output).toContain('\u001b[90m');
-    } finally {
-      restoreTerminalColorForTests();
-    }
-  });
-});
-
-describe('JSON regression', () => {
-  test('renderQueryJson keeps full values without ANSI', () => {
-    const result = {
-      metadata: {},
-      columns: ['payload'],
-      rows: [{ payload: { key: 'value' } }],
-    };
-    const json = renderQueryJson(result);
-    expect(json).toContain('"key": "value"');
-    expect(json).not.toContain('\u001b');
+    ).toBe(`(no rows)\n\n0 rows  ${queryId}`);
   });
 });
 

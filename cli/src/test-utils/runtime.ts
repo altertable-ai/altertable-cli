@@ -1,7 +1,7 @@
 import {
+  type CliRuntime,
   getCliRuntime,
   setCliRuntime,
-  type CliRuntime,
 } from '@/lib/runtime.ts';
 
 export function runWithCliRuntime<T>(runtime: CliRuntime, run: () => T): T {

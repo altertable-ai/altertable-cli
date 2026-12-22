@@ -1,9 +1,6 @@
 import { defineArguments } from '@/lib/command.ts';
-import {
-  queryApiResultFormatArgs,
-  queryDisplayArgs,
-  queryPagerArgs,
-} from '@/lib/query-output-args.ts';
+import { LAKEHOUSE_API_QUERY_FORMATS } from '@/lib/lakehouse/query.ts';
+import { queryDisplayArgs, queryPagerArgs } from '@/lib/query-output-args.ts';
 
 export const queryRunArgs = defineArguments({
   statement: {
@@ -12,7 +9,12 @@ export const queryRunArgs = defineArguments({
     required: false,
     directRequired: true,
   },
-  ...queryApiResultFormatArgs,
+  format: {
+    type: 'enum',
+    description:
+      'Result format: csv, jsonl, and parquet stream from the API; markdown is rendered by the CLI. Use global --json for structured JSON',
+    options: [...LAKEHOUSE_API_QUERY_FORMATS, 'markdown'],
+  },
   ...queryDisplayArgs,
   'compute-size': {
     type: 'string',

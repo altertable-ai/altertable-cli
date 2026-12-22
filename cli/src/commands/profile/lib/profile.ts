@@ -1,7 +1,8 @@
-import { getCliContext } from '@/context.ts';
+import { profileSwitchOption } from '@/commands/profile/lib/views.ts';
 import { CliError, ConfigurationError } from '@/lib/errors.ts';
 import type { ConfigureAuthPlane } from '@/lib/profile-status.ts';
 import {
+  ensureProfilesLayout,
   envConfigMode,
   getActiveProfileName,
   isFromEnvProfile,
@@ -9,7 +10,7 @@ import {
 } from '@/lib/profile-store.ts';
 import type { ProfileInspect } from '@/lib/profile/model.ts';
 import { listProfiles } from '@/lib/profile/model.ts';
-import { profileSwitchOption } from '@/lib/profile/views.ts';
+import { getCliContext } from '@/lib/runtime.ts';
 import { defaultPrompts, type Prompts } from '@/ui/prompts.ts';
 
 export function requireProfileName(name: string): string {
@@ -26,10 +27,11 @@ export function optionalProfileName(
 }
 
 export function existingProfileName(name: string): string {
-  const resolvable = isFromEnvProfile(name)
-    ? envConfigMode()
-    : profileExists(name);
-  if (!resolvable) throw new ConfigurationError(`Profile not found: ${name}`);
+  if (isFromEnvProfile(name) && envConfigMode()) return name;
+  ensureProfilesLayout();
+  if (!profileExists(name)) {
+    throw new ConfigurationError(`Profile not found: ${name}`);
+  }
   return name;
 }
 

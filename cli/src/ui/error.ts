@@ -1,4 +1,4 @@
-import { CliError, serializeCliError } from '@/lib/errors.ts';
+import { publicErrorMessage, serializeCliError } from '@/lib/errors.ts';
 import { span } from '@/ui/document.ts';
 import { renderDisplayText } from '@/ui/terminal/styles.ts';
 
@@ -7,13 +7,7 @@ export function renderCliErrorJson(error: unknown): string {
 }
 
 export function renderCliError(error: unknown): string {
-  if (
-    error instanceof CliError ||
-    (error instanceof Error && error.name === 'CLIError')
-  ) {
-    return renderCliErrorDetails(error.message);
-  }
-  return renderCliErrorDetails('Unexpected error.');
+  return renderCliErrorDetails(publicErrorMessage(error));
 }
 
 export function renderCliErrorDetails(details: string): string {

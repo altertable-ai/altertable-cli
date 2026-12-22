@@ -3,6 +3,7 @@ import { basename, dirname, join } from 'node:path';
 
 import { checkBundleSize } from '@/../scripts/check-bundle-size.ts';
 import { dataAppPlugin } from '@/../scripts/package-data-app.ts';
+import { repositoryRoot } from '@/../scripts/process.ts';
 
 export const NPM_BUNDLE_OPTIONS = {
   target: 'bun',
@@ -10,7 +11,6 @@ export const NPM_BUNDLE_OPTIONS = {
   sourcemap: 'none',
 } as const;
 
-const repositoryRoot = join(import.meta.dir, '../..');
 const entrypoint = join(repositoryRoot, 'cli/src/cli.ts');
 export const NPM_BUNDLE_PATH = join(repositoryRoot, 'cli/dist/cli.js');
 

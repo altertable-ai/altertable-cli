@@ -58,7 +58,7 @@
       }
     },
     {
-      "files": ["src/**/*.test.ts", "src/test-utils/**", "src/lib/fixtures/**"],
+      "files": ["src/**/*.test.ts", "src/test-utils/**", "src/**/fixtures/**"],
       "rules": {
         "no-restricted-globals": "off",
         "no-restricted-properties": "off"
@@ -83,7 +83,7 @@
       }
     },
     {
-      "files": ["src/lib/http.ts", "src/lib/updater.ts"],
+      "files": ["src/lib/http.ts", "src/lib/update/releases.ts"],
       "rules": {
         "no-restricted-globals": [
           "error",

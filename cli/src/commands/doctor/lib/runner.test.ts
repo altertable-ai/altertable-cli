@@ -16,7 +16,6 @@ function createDoctorContext(offline = false): DoctorCheckContext {
       cli: { debug: false, json: true, agent: false },
       output: {
         json: true,
-        debug: false,
         writeStderr() {},
         writeJson() {},
         writeRaw() {},
@@ -205,7 +204,7 @@ describe('runDoctorChecks', () => {
               body: '{"message":"Token expired"}',
               method: 'GET',
               url: 'https://example.com/whoami',
-              parsedDetail: 'Token expired',
+              details: 'Token expired',
               authPlane: 'management',
             });
           },

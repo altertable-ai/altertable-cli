@@ -1,12 +1,12 @@
 import { catalogsCreateCommand } from '@/commands/catalogs/create.ts';
+import {
+  formatCatalogsSummary,
+  formatCatalogsTable,
+} from '@/commands/catalogs/lib/views.ts';
 import { requireManagementPlane } from '@/lib/auth.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { fetchManagementCatalogRows } from '@/lib/management/catalogs.ts';
-import {
-  formatCatalogsSummary,
-  formatCatalogsTable,
-} from '@/lib/management/render.ts';
 import { span } from '@/ui/document.ts';
 import { renderDisplayText } from '@/ui/terminal/styles.ts';
 
@@ -29,16 +29,16 @@ export const catalogCommand = defineCommand({
       }),
       execution
     );
-    const summary = formatCatalogsSummary(rows);
+    const summary = rows.length > 0 ? formatCatalogsSummary(rows) : undefined;
     await writeCommandOutput(
       {
         kind: 'normalized',
-        data: { catalogs: rows, ...(summary !== null ? { summary } : {}) },
+        data: { catalogs: rows, summary },
         humanText: formatCatalogsTable(rows),
         metadataLines:
-          summary !== null
-            ? ['', renderDisplayText([span(summary, 'subtle')])]
-            : undefined,
+          summary === undefined
+            ? []
+            : ['', renderDisplayText([span(summary, 'subtle')])],
       },
       sink
     );

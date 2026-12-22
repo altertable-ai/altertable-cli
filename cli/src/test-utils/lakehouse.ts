@@ -8,8 +8,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { setCliContext } from '@/context.ts';
-import { getCliRuntime, refreshCliRuntimeContext } from '@/lib/runtime.ts';
+import { setCliContext } from '@/lib/runtime.ts';
 
 export type MockHttpResponse = {
   urlPattern: string;
@@ -41,7 +40,6 @@ export function createLakehouseTestWorkspace(
   process.env.ALTERTABLE_LAKEHOUSE_USERNAME = 'testuser';
   process.env.ALTERTABLE_LAKEHOUSE_PASSWORD = 'testpass';
   setCliContext({ debug: false, json: false, agent: false });
-  refreshCliRuntimeContext(getCliRuntime().context);
 
   return {
     home,

@@ -12,15 +12,9 @@ import {
   executeLakehouseQueryBytes,
   type LakehouseQueryInput,
 } from '@/lib/lakehouse/query.ts';
-import { writeQueryDestination } from '@/lib/query-destination.ts';
-import {
-  parseQueryOutputOptions,
-  validateApiNativeFormatFlags,
-} from '@/lib/query-output-args.ts';
-import {
-  isApiNativeQueryFormat,
-  writeQueryOutput,
-} from '@/lib/query-output.ts';
+import { writeQueryStream } from '@/lib/query-destination.ts';
+import { parseQueryOutputOptions } from '@/lib/query-output-args.ts';
+import { writeQueryOutput } from '@/lib/query-output.ts';
 
 export const queryCommand = defineCommand({
   metadata: {
@@ -53,13 +47,10 @@ export const queryCommand = defineCommand({
       );
     }
     const statement = parseQueryStatement(statementArg);
-    const outputContext = {
+    const output = parseQueryOutputOptions(args, {
       agent: execution.cli.agent,
-      json: sink.json,
       explicitOptions,
-    };
-    const output = parseQueryOutputOptions(args, outputContext);
-    const { format } = output;
+    });
     const outputPath = nonEmptyString(args.output);
     if (explicitOptions.has('output') && outputPath === undefined) {
       throw new CliError('--output requires a file path.');
@@ -79,20 +70,41 @@ export const queryCommand = defineCommand({
       timezone: parseTimezone(nonEmptyString(args.timezone)?.trim()),
     };
 
-    if (isApiNativeQueryFormat(format)) {
-      validateApiNativeFormatFlags(format, outputContext);
+    if (args.format && args.format !== 'markdown') {
+      const { format } = args;
+      if (sink.json) {
+        throw new CliError(
+          `--format ${format} cannot be combined with --json or --agent. Those flags expect structured CLI JSON output.`
+        );
+      }
+      rejectDisplayFlags(format, explicitOptions);
       const stream = await executeLakehouseQueryBytes(
         { ...input, format },
         execution
       );
-      await writeQueryDestination(stream, { outputPath, sink });
+      await writeQueryStream(stream, { outputPath, sink });
       return;
     }
 
     const result = await executeLakehouseQuery(input, execution, !sink.json);
-    await writeQueryOutput(result, sink, { ...output, outputPath });
+    await writeQueryOutput(result, sink, {
+      ...output,
+      format: args.format ?? 'human',
+      outputPath,
+    });
   },
 });
+
+function rejectDisplayFlags(
+  format: string,
+  explicitOptions: ReadonlySet<string>
+): void {
+  for (const flag of ['layout', 'columns', 'max-width', 'pager']) {
+    if (explicitOptions.has(flag)) {
+      throw new CliError(`--${flag} cannot be used with --format ${format}.`);
+    }
+  }
+}
 
 // The lakehouse session runs in UTC unless the request names a time zone.
 // Validate locally so a typo fails before the request, and send the canonical

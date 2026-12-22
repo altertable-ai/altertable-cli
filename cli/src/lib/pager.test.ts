@@ -1,52 +1,6 @@
-import { describe, expect, test, beforeEach, afterEach } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
-import { configFile, kvSet } from '@/lib/config.ts';
-import {
-  buildPagerEnv,
-  resolvePagerOptions,
-  shouldUsePager,
-} from '@/lib/pager.ts';
-
-describe('resolvePagerOptions', () => {
-  let testHome = '';
-
-  beforeEach(() => {
-    testHome = mkdtempSync(join(tmpdir(), 'altertable-pager-test-'));
-    process.env.ALTERTABLE_CONFIG_HOME = testHome;
-  });
-
-  afterEach(() => {
-    rmSync(testHome, { recursive: true, force: true });
-    delete process.env.ALTERTABLE_CONFIG_HOME;
-  });
-
-  test('config always forces pager when CLI flags unset', () => {
-    kvSet(configFile(), 'query_pager', 'always');
-    expect(resolvePagerOptions()).toEqual({ mode: 'always' });
-  });
-
-  test('CLI pager mode wins over config always', () => {
-    kvSet(configFile(), 'query_pager', 'always');
-    expect(resolvePagerOptions('never')).toEqual({ mode: 'never' });
-  });
-
-  test('config always triggers pager for short text on TTY', () => {
-    kvSet(configFile(), 'query_pager', 'always');
-    const originalIsTTY = process.stdout.isTTY;
-    Object.defineProperty(process.stdout, 'isTTY', {
-      value: true,
-      configurable: true,
-    });
-    expect(shouldUsePager('short', resolvePagerOptions())).toBe(true);
-    Object.defineProperty(process.stdout, 'isTTY', {
-      value: originalIsTTY,
-      configurable: true,
-    });
-  });
-});
+import { buildPagerEnv, shouldUsePager } from '@/lib/pager.ts';
 
 describe('buildPagerEnv', () => {
   test('defaults less to UTF-8 so box drawing characters render correctly', () => {
@@ -63,118 +17,33 @@ describe('buildPagerEnv', () => {
 });
 
 describe('shouldUsePager', () => {
-  const originalIsTTY = process.stdout.isTTY;
-  const originalRows = process.stdout.rows;
-  const originalColumns = process.stdout.columns;
+  const { isTTY, rows, columns } = process.stdout;
 
-  test('returns false when disabled', () => {
-    expect(shouldUsePager('line1\nline2\nline3', { mode: 'never' })).toBe(
-      false
-    );
+  function setStdout(properties: Record<string, unknown>): void {
+    for (const [name, value] of Object.entries(properties)) {
+      Object.defineProperty(process.stdout, name, {
+        value,
+        configurable: true,
+      });
+    }
+  }
+
+  beforeEach(() => setStdout({ isTTY: true, rows: 3, columns: 10 }));
+  afterEach(() => setStdout({ isTTY, rows, columns }));
+
+  test('auto pages only text larger than the terminal', () => {
+    expect(shouldUsePager('line1\nline2', 'auto')).toBe(false);
+    expect(shouldUsePager('line1\nline2\nline3\nline4', 'auto')).toBe(true);
+    expect(shouldUsePager('short\nthis line is too wide', 'auto')).toBe(true);
   });
 
-  test('returns false when stdout is not a TTY', () => {
-    Object.defineProperty(process.stdout, 'isTTY', {
-      value: false,
-      configurable: true,
-    });
-    expect(shouldUsePager('line1\nline2\nline3', { mode: 'always' })).toBe(
-      false
-    );
-    Object.defineProperty(process.stdout, 'isTTY', {
-      value: originalIsTTY,
-      configurable: true,
-    });
+  test('always and never ignore the size', () => {
+    expect(shouldUsePager('short', 'always')).toBe(true);
+    expect(shouldUsePager('1\n2\n3\n4\n5', 'never')).toBe(false);
   });
 
-  test('returns true when forced on TTY', () => {
-    Object.defineProperty(process.stdout, 'isTTY', {
-      value: true,
-      configurable: true,
-    });
-    Object.defineProperty(process.stdout, 'rows', {
-      value: 24,
-      configurable: true,
-    });
-    expect(shouldUsePager('short', { mode: 'always' })).toBe(true);
-    Object.defineProperty(process.stdout, 'isTTY', {
-      value: originalIsTTY,
-      configurable: true,
-    });
-    Object.defineProperty(process.stdout, 'rows', {
-      value: originalRows,
-      configurable: true,
-    });
-  });
-
-  test('returns true when output exceeds terminal rows', () => {
-    Object.defineProperty(process.stdout, 'isTTY', {
-      value: true,
-      configurable: true,
-    });
-    Object.defineProperty(process.stdout, 'rows', {
-      value: 3,
-      configurable: true,
-    });
-    const text = 'line1\nline2\nline3\nline4';
-    expect(shouldUsePager(text, { mode: 'auto' })).toBe(true);
-    Object.defineProperty(process.stdout, 'isTTY', {
-      value: originalIsTTY,
-      configurable: true,
-    });
-    Object.defineProperty(process.stdout, 'rows', {
-      value: originalRows,
-      configurable: true,
-    });
-  });
-
-  test('returns true when output exceeds terminal columns', () => {
-    Object.defineProperty(process.stdout, 'isTTY', {
-      value: true,
-      configurable: true,
-    });
-    Object.defineProperty(process.stdout, 'columns', {
-      value: 10,
-      configurable: true,
-    });
-    expect(
-      shouldUsePager('short\nthis line is too wide', { mode: 'auto' })
-    ).toBe(true);
-    Object.defineProperty(process.stdout, 'isTTY', {
-      value: originalIsTTY,
-      configurable: true,
-    });
-    Object.defineProperty(process.stdout, 'columns', {
-      value: originalColumns,
-      configurable: true,
-    });
-  });
-
-  test('returns false when output fits terminal', () => {
-    Object.defineProperty(process.stdout, 'isTTY', {
-      value: true,
-      configurable: true,
-    });
-    Object.defineProperty(process.stdout, 'rows', {
-      value: 24,
-      configurable: true,
-    });
-    Object.defineProperty(process.stdout, 'columns', {
-      value: 80,
-      configurable: true,
-    });
-    expect(shouldUsePager('line1\nline2', { mode: 'auto' })).toBe(false);
-    Object.defineProperty(process.stdout, 'isTTY', {
-      value: originalIsTTY,
-      configurable: true,
-    });
-    Object.defineProperty(process.stdout, 'rows', {
-      value: originalRows,
-      configurable: true,
-    });
-    Object.defineProperty(process.stdout, 'columns', {
-      value: originalColumns,
-      configurable: true,
-    });
+  test('never pages piped output', () => {
+    setStdout({ isTTY: false });
+    expect(shouldUsePager('1\n2\n3\n4\n5', 'always')).toBe(false);
   });
 });

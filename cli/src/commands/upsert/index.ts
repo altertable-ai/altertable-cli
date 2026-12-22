@@ -1,14 +1,5 @@
-import { upsertArgs } from '@/commands/upsert/lib/args.ts';
-import { nonEmptyString } from '@/lib/args.ts';
-import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
-import { sendHttp } from '@/lib/http-request.ts';
-import { createLakehouseUpsertRequest } from '@/lib/lakehouse-transport.ts';
-import {
-  parseLakehouseFileContentType,
-  parseLakehouseTarget,
-} from '@/lib/lakehouse/args.ts';
-import { getFileSizeBytes } from '@/lib/lakehouse/file.ts';
+import { lakehouseFileArgs, sendLakehouseFile } from '@/lib/lakehouse/file.ts';
 
 export const upsertCommand = defineCommand({
   metadata: {
@@ -19,27 +10,25 @@ export const upsertCommand = defineCommand({
       'altertable upsert users.csv --to analytics.main.users --key id',
     ],
   },
-  args: upsertArgs,
+  args: {
+    ...lakehouseFileArgs,
+    key: {
+      type: 'string',
+      description: 'Column name used to match existing rows',
+      required: true,
+    },
+  },
   async run({ args, execution, sink }) {
-    const filePath = args.file;
-    const fileSizeBytes = getFileSizeBytes(filePath);
-    const target = parseLakehouseTarget(args.to);
-
-    const scope = createLakehouseUpsertRequest({
-      ...target,
-      primaryKey: args.key,
-      filePath,
-      fileSizeBytes,
-      contentType: parseLakehouseFileContentType(
-        nonEmptyString(args.format),
-        filePath
-      ),
-    });
-    try {
-      const response = await sendHttp(scope.request, execution);
-      await writeCommandOutput({ kind: 'raw_api', body: response }, sink);
-    } finally {
-      scope.release();
-    }
+    const body = await sendLakehouseFile(
+      {
+        endpoint: '/upsert',
+        filePath: args.file,
+        target: args.to,
+        format: args.format,
+        params: { primary_key: args.key },
+      },
+      execution
+    );
+    sink.writeRaw(body);
   },
 });

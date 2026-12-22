@@ -65,34 +65,23 @@ function normalizePromptMessage(prompt: string): string {
   return prompt.trim().replace(/:\s*$/, '');
 }
 
-function resolvePromptResult(result: string | symbol): string {
+function resolvePromptResult<T>(result: T | symbol): T {
   if (isCancel(result)) throw new PromptCancelled();
   return result;
 }
 
-async function readInteractiveLine(prompt: string): Promise<string> {
+/** Asks with a Clack prompt, or reads one plain stdin line when input is piped. */
+async function readText(
+  ask: typeof clackText | typeof clackPassword,
+  prompt: string
+): Promise<string> {
   if (!input.isTTY) {
     writePromptLine(prompt);
-    return (await readStdinLine()).trim();
+    return await readStdinLine();
   }
   ensurePromptColorAlignment();
   return resolvePromptResult(
-    await clackText({ message: normalizePromptMessage(prompt), input, output })
-  );
-}
-
-async function readHiddenPassword(prompt: string): Promise<string> {
-  if (!input.isTTY) {
-    writePromptLine(prompt);
-    return (await readStdinLine()).trim();
-  }
-  ensurePromptColorAlignment();
-  return resolvePromptResult(
-    await clackPassword({
-      message: normalizePromptMessage(prompt),
-      input,
-      output,
-    })
+    await ask({ message: normalizePromptMessage(prompt), input, output })
   );
 }
 
@@ -126,25 +115,25 @@ async function readConfirm(
   defaultYes = true
 ): Promise<boolean> {
   if (!input.isTTY) {
-    const answer = (await readStdinLine()).trim().toLowerCase();
+    const answer = (await readStdinLine()).toLowerCase();
     return answer === '' ? defaultYes : answer === 'y' || answer === 'yes';
   }
 
   ensurePromptColorAlignment();
-  const result = await clackConfirm({
-    message: normalizePromptMessage(prompt),
-    initialValue: defaultYes,
-    input,
-    output,
-  });
-  if (isCancel(result)) throw new PromptCancelled();
-  return result;
+  return resolvePromptResult(
+    await clackConfirm({
+      message: normalizePromptMessage(prompt),
+      initialValue: defaultYes,
+      input,
+      output,
+    })
+  );
 }
 
 export const defaultPrompts: Prompts = {
   writePrompt: writePromptLine,
-  readLine: readInteractiveLine,
-  readPassword: readHiddenPassword,
+  readLine: prompt => readText(clackText, prompt),
+  readPassword: prompt => readText(clackPassword, prompt),
   readSelect,
   readConfirm,
 };

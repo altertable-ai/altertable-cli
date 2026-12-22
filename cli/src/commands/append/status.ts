@@ -1,4 +1,3 @@
-import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { sendHttp } from '@/lib/http-request.ts';
 
@@ -24,6 +23,6 @@ export const appendStatusCommand = defineCommand({
       },
       execution
     );
-    await writeCommandOutput({ kind: 'raw_api', body: response }, sink);
+    sink.writeRaw(response);
   },
 });

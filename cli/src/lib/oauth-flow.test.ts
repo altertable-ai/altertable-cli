@@ -3,14 +3,15 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { setCliContext } from '@/context.ts';
-import { configGet, resolveOAuthBase } from '@/lib/config.ts';
+import { resolveOAuthBase } from '@/lib/config.ts';
 import {
   buildAuthorizeUrl,
   parseCallback,
   startLoopbackServer,
 } from '@/lib/oauth-flow.ts';
 import { clearOAuthTokens, storeOAuthTokens } from '@/lib/oauth-profile.ts';
+import { configGet } from '@/lib/profile-store.ts';
+import { setCliContext } from '@/lib/runtime.ts';
 import { secretGet } from '@/lib/secrets.ts';
 
 const profileName = 'default';

@@ -72,15 +72,10 @@ describe('renderManagementOutput', () => {
   });
 
   test('renders table output', () => {
-    const output = renderManagementOutput(listBody, 'table');
+    const output = renderManagementOutput(listBody);
     expect(output).toContain('id');
     expect(output).toContain('Analytics');
     expect(output).toContain('Prod DB');
-  });
-
-  test('pretty-prints json', () => {
-    const output = renderManagementOutput(listBody, 'json');
-    expect(JSON.parse(output)).toEqual(JSON.parse(listBody));
   });
 
   test('table format redacts credential password values', () => {
@@ -88,7 +83,7 @@ describe('renderManagementOutput', () => {
       credential: { id: 'cred_1', label: 'default', username: 'user_1' },
       password: 'super-secret-password',
     });
-    const output = renderManagementOutput(credentialBody, 'table');
+    const output = renderManagementOutput(credentialBody);
     expect(output).not.toContain('super-secret-password');
     expect(output).toContain('[REDACTED]');
   });

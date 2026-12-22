@@ -3,8 +3,8 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { configFile, credentialsFile, kvSet } from '@/lib/config.ts';
-import { configureRunSet } from '@/lib/profile-configure-core.ts';
+import { configFile, credentialsFile, kvSet } from '@/lib/config-files.ts';
+import { configureProfile } from '@/lib/profile-configure.ts';
 import { createCliRuntime } from '@/lib/runtime.ts';
 import { runCommandWithTestRuntime } from '@/test-utils/cli.ts';
 import { runWithCliRuntime } from '@/test-utils/runtime.ts';
@@ -79,8 +79,8 @@ describe('doctor command', () => {
       agent: false,
     });
     await runWithCliRuntime(runtime, async () => {
-      await configureRunSet({ apiKey: 'atm_test', env: 'production' });
-      await configureRunSet({ user: 'brightfold_prod', password: 'secret' });
+      await configureProfile({ apiKey: 'atm_test', env: 'production' });
+      await configureProfile({ user: 'brightfold_prod', password: 'secret' });
     });
     writeFileSync(
       mockFile,
@@ -183,8 +183,8 @@ describe('doctor command', () => {
       agent: false,
     });
     await runWithCliRuntime(runtime, async () => {
-      await configureRunSet({ apiKey: 'atm_test', env: 'production' });
-      await configureRunSet({ user: 'brightfold_prod', password: 'secret' });
+      await configureProfile({ apiKey: 'atm_test', env: 'production' });
+      await configureProfile({ user: 'brightfold_prod', password: 'secret' });
     });
     writeFileSync(
       mockFile,

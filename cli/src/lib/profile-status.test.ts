@@ -3,11 +3,10 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { setCliContext, getCliContext } from '@/context.ts';
 import { createExecutionContext } from '@/lib/execution-context.ts';
-import { configureRunSet } from '@/lib/profile-configure-core.ts';
+import { configureProfile } from '@/lib/profile-configure.ts';
 import { configureVerify } from '@/lib/profile-status.ts';
-import { createCliRuntime, refreshCliRuntimeContext } from '@/lib/runtime.ts';
+import { createCliRuntime, setCliContext } from '@/lib/runtime.ts';
 import { runWithCliRuntime } from '@/test-utils/runtime.ts';
 
 let testHome = '';
@@ -26,7 +25,6 @@ beforeEach(() => {
   // env-config isolation (`_from_env`), which would ignore the stored profile
   // this test configures. The mock intercepts by URL substring regardless of host.
   setCliContext({ debug: false, json: false, agent: false });
-  refreshCliRuntimeContext(getCliContext());
 });
 
 afterEach(() => {
@@ -52,9 +50,8 @@ describe('configureVerify', () => {
       agent: false,
     });
     await runWithCliRuntime(runtime, async () => {
-      await configureRunSet({ apiKey: 'atm_test', env: 'prod' });
-      await configureRunSet({ user: 'brightfold_prod', password: 'secret' });
-      refreshCliRuntimeContext(runtime.context);
+      await configureProfile({ apiKey: 'atm_test', env: 'prod' });
+      await configureProfile({ user: 'brightfold_prod', password: 'secret' });
 
       const result = await configureVerify(
         ['management', 'lakehouse'],
@@ -86,8 +83,7 @@ describe('configureVerify', () => {
       agent: false,
     });
     await runWithCliRuntime(runtime, async () => {
-      await configureRunSet({ user: 'brightfold_prod', password: 'secret' });
-      refreshCliRuntimeContext(runtime.context);
+      await configureProfile({ user: 'brightfold_prod', password: 'secret' });
 
       const result = await configureVerify(
         ['lakehouse'],
@@ -117,8 +113,7 @@ describe('configureVerify', () => {
       agent: false,
     });
     await runWithCliRuntime(runtime, async () => {
-      await configureRunSet({ apiKey: 'atm_bad', env: 'prod' });
-      refreshCliRuntimeContext(runtime.context);
+      await configureProfile({ apiKey: 'atm_bad', env: 'prod' });
 
       const result = await configureVerify(
         ['management'],

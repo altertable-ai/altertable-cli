@@ -1,8 +1,3 @@
-import type {
-  LakehouseColumn,
-  LakehouseQueryResult,
-} from '@/lib/lakehouse-ndjson.ts';
-
 export type QueryDataType =
   | 'null'
   | 'boolean'
@@ -20,92 +15,22 @@ export function isTimestampValue(value: string): boolean {
   return TIMESTAMP_PATTERN.test(value);
 }
 
-function classifyStringDataType(value: string): QueryDataType {
-  if (UUID_PATTERN.test(value)) {
-    return 'uuid';
-  }
-  if (isTimestampValue(value)) {
-    return 'timestamp';
-  }
-  return 'string';
+/** The declared SQL type decides how strings read; other values speak for themselves. */
+export function queryDataType(value: unknown, sqlType?: string): QueryDataType {
+  if (value === null || value === undefined) return 'null';
+  if (typeof value === 'boolean') return 'boolean';
+  if (typeof value === 'number' || typeof value === 'bigint') return 'number';
+  if (typeof value !== 'string') return 'string';
+  if (sqlType) return sqlDataType(sqlType);
+  if (UUID_PATTERN.test(value)) return 'uuid';
+  return isTimestampValue(value) ? 'timestamp' : 'string';
 }
 
-export type ColumnTypeMap = Map<string, string | undefined>;
-
-export function getColumnTypeMap(
-  columns: LakehouseQueryResult['columns']
-): ColumnTypeMap {
-  const typeMap: ColumnTypeMap = new Map();
-  if (!Array.isArray(columns) || columns.length === 0) {
-    return typeMap;
-  }
-  if (typeof columns[0] === 'string') {
-    return typeMap;
-  }
-  for (const column of columns as LakehouseColumn[]) {
-    const name = column.name;
-    if (typeof name === 'string' && name.length > 0) {
-      typeMap.set(
-        name,
-        typeof column.type === 'string' ? column.type : undefined
-      );
-    }
-  }
-  return typeMap;
-}
-
-export function mapColumnSqlTypeToDataType(
-  sqlType: string | undefined
-): QueryDataType | null {
-  if (sqlType === undefined || sqlType.length === 0) {
-    return null;
-  }
-  const normalized = sqlType.toUpperCase();
-  if (normalized.includes('UUID')) {
-    return 'uuid';
-  }
-  if (normalized.includes('BOOL')) {
-    return 'boolean';
-  }
-  if (
-    /INT|FLOAT|DOUBLE|DECIMAL|NUMERIC|REAL|BIGINT|SMALLINT|TINYINT/.test(
-      normalized
-    )
-  ) {
+export function sqlDataType(sqlType: string): QueryDataType {
+  if (/UUID/i.test(sqlType)) return 'uuid';
+  if (/BOOL/i.test(sqlType)) return 'boolean';
+  if (/INT(?!ERVAL)|FLOAT|DOUBLE|DECIMAL|NUMERIC|REAL/i.test(sqlType)) {
     return 'number';
   }
-  if (/TIMESTAMP|DATETIME|DATE|TIME/.test(normalized)) {
-    return 'timestamp';
-  }
-  if (normalized.includes('JSON')) {
-    return 'string';
-  }
-  return 'string';
-}
-
-export function resolveCellDataType(
-  value: unknown,
-  columnName: string | undefined,
-  columnTypeMap: ColumnTypeMap
-): QueryDataType {
-  if (value === null || value === undefined) {
-    return 'null';
-  }
-  if (typeof value === 'boolean') {
-    return 'boolean';
-  }
-  if (typeof value === 'number' || typeof value === 'bigint') {
-    return 'number';
-  }
-  if (typeof value === 'string') {
-    if (columnName !== undefined) {
-      const sqlType = columnTypeMap.get(columnName);
-      const fromSql = mapColumnSqlTypeToDataType(sqlType);
-      if (fromSql !== null) {
-        return fromSql;
-      }
-    }
-    return classifyStringDataType(value);
-  }
-  return 'string';
+  return /DATE|TIME/i.test(sqlType) ? 'timestamp' : 'string';
 }

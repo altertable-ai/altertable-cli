@@ -15,20 +15,187 @@ export const dataAppPackages = [
   '@altertable/data-app-manifest',
 ] as const;
 
+export async function requirePublishedDataApp(
+  directory: string
+): Promise<void> {
+  const { dataAppVersions } = await readAppPackages(directory);
+  if (new Set(dataAppVersions.values()).size > 1) {
+    throw new ConfigurationError(
+      'Data app packages must resolve to the same version.'
+    );
+  }
+}
+
+export type AppPackages = {
+  source: { manifest: string; lock: string };
+  manifest: AppPackage;
+  lock: AppLock;
+  /** Installed version of each data app package the app declares. */
+  dataAppVersions: Map<string, string>;
+};
+
+/** Reads an app's package.json and the bun.lock that resolves it. */
+export async function readAppPackages(directory: string): Promise<AppPackages> {
+  const manifestSource = await readAppFile(directory, 'package.json');
+  const manifest = parseAppPackage(manifestSource);
+  if (!manifest) {
+    throw new ConfigurationError(
+      `Cannot read a valid package.json in ${directory}.`
+    );
+  }
+  assertPublished(dataAppPackage, manifest.dependencies[dataAppPackage]);
+  const lockSource = await readAppFile(directory, 'bun.lock');
+  const lock = readAppLock(lockSource, directory);
+
+  const dataAppVersions = new Map<string, string>();
+  for (const name of dataAppPackages) {
+    const declared = declaredVersion(manifest, name);
+    if (declared === undefined) continue;
+    assertPublished(name, declared);
+    if (lock.dependencies[name] !== declared) throw invalidLock(directory);
+    const version = lockedVersion(lock, name);
+    if (!version || !Bun.semver.satisfies(version, declared)) {
+      throw new ConfigurationError(
+        `bun.lock does not resolve the declared ${name} package. Run bun install and try again.`
+      );
+    }
+    dataAppVersions.set(name, version);
+  }
+  return {
+    source: { manifest: manifestSource, lock: lockSource },
+    manifest,
+    lock,
+    dataAppVersions,
+  };
+}
+
+async function readAppFile(directory: string, name: string): Promise<string> {
+  try {
+    return await readFile(join(directory, name), 'utf8');
+  } catch {
+    throw new ConfigurationError(
+      `Cannot read a valid ${name} in ${directory}.`
+    );
+  }
+}
+
 type AppPackage = {
-  dependencies?: Record<string, string>;
+  dependencies: Record<string, string>;
   devDependencies?: Record<string, string>;
 };
 
-export function recommendedDataAppVersion(
-  dataAppPayload: DataAppPayload
-): string {
-  const version = JSON.parse(dataAppPayload.starter['package.json']!)
-    .dependencies[dataAppPackage];
+function parseAppPackage(source: string): AppPackage | undefined {
+  try {
+    const manifest: unknown = JSON.parse(source);
+    const isValid =
+      isRecord(manifest) &&
+      isStringRecord(manifest.dependencies) &&
+      (manifest.devDependencies === undefined ||
+        isStringRecord(manifest.devDependencies));
+    return isValid ? (manifest as AppPackage) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function isStringRecord(value: unknown): value is Record<string, string> {
+  return (
+    isRecord(value) &&
+    Object.values(value).every(entry => typeof entry === 'string')
+  );
+}
+
+function assertPublished(name: string, reference: string | undefined): void {
+  if (!reference || !/^[\d~^<>=*]/.test(reference)) {
+    throw new ConfigurationError(
+      `package.json needs a published ${name} version or range.`
+    );
+  }
+}
+
+export function declaredVersion(
+  { dependencies, devDependencies }: AppPackage,
+  name: string
+): string | undefined {
+  return dependencies[name] ?? devDependencies?.[name];
+}
+
+type AppLock = {
+  /** Versions or ranges the app declared when the lockfile was written. */
+  dependencies: Record<string, unknown>;
+  packages: Record<string, unknown>;
+};
+
+export function readAppLock(source: string, directory: string): AppLock {
+  let lock: unknown;
+  try {
+    lock = parseJsonc(source);
+  } catch {
+    throw invalidLock(directory);
+  }
+  const workspaces = isRecord(lock) && lock.workspaces;
+  const app = isRecord(workspaces) && workspaces[''];
   if (
-    typeof version !== 'string' ||
-    !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version)
+    !isRecord(lock) ||
+    !isRecord(lock.packages) ||
+    !isRecord(app) ||
+    !isRecord(app.dependencies)
   ) {
+    throw invalidLock(directory);
+  }
+  const devDependencies = isRecord(app.devDependencies)
+    ? app.devDependencies
+    : {};
+  return {
+    dependencies: { ...devDependencies, ...app.dependencies },
+    packages: lock.packages,
+  };
+}
+
+/** Reads JSON with comments and trailing commas, as Bun writes in bun.lock. */
+function parseJsonc(source: string): unknown {
+  // Matching strings first keeps their content from being taken for syntax.
+  const withoutComments = source.replaceAll(
+    /("(?:[^"\\]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
+    (_match, text?: string) => text ?? ' '
+  );
+  const json = withoutComments.replaceAll(
+    /("(?:[^"\\]|\\.)*")|,(?=\s*[}\]])/g,
+    (_match, text?: string) => text ?? ''
+  );
+  return JSON.parse(json);
+}
+
+function invalidLock(directory: string): ConfigurationError {
+  return new ConfigurationError(
+    `Cannot read a valid bun.lock matching package.json in ${directory}.`
+  );
+}
+
+const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/;
+
+export function lockedVersion(
+  { packages }: AppLock,
+  name: string
+): string | undefined {
+  const entry = packages[name];
+  const identifier: unknown = Array.isArray(entry) ? entry[0] : undefined;
+  if (typeof identifier !== 'string' || !identifier.startsWith(`${name}@`)) {
+    return undefined;
+  }
+  const version = identifier.slice(name.length + 1);
+  return EXACT_VERSION.test(version) ? version : undefined;
+}
+
+export function starterDependencies({
+  starter,
+}: DataAppPayload): Record<string, string> {
+  return JSON.parse(starter['package.json']!).dependencies;
+}
+
+export function recommendedDataAppVersion(payload: DataAppPayload): string {
+  const version = starterDependencies(payload)[dataAppPackage];
+  if (version === undefined || !EXACT_VERSION.test(version)) {
     throw new ConfigurationError(
       'The CLI starter must pin a published data app version.'
     );
@@ -36,201 +203,20 @@ export function recommendedDataAppVersion(
   return version;
 }
 
-export async function readAppPackage(
-  directory: string
-): Promise<{ source: string; manifest: AppPackage }> {
-  try {
-    const source = await readFile(join(directory, 'package.json'), 'utf8');
-    const manifest: unknown = JSON.parse(source);
-    if (
-      !isRecord(manifest) ||
-      !isRecord(manifest.dependencies) ||
-      Object.values(manifest.dependencies).some(
-        value => typeof value !== 'string'
-      ) ||
-      (manifest.devDependencies !== undefined &&
-        (!isRecord(manifest.devDependencies) ||
-          Object.values(manifest.devDependencies).some(
-            value => typeof value !== 'string'
-          )))
-    )
-      throw new Error();
-    return { source, manifest: manifest as AppPackage };
-  } catch {
-    throw new ConfigurationError(
-      `Cannot read a valid package.json in ${directory}.`
-    );
-  }
-}
-
-export async function requirePublishedDataApp(
-  directory: string
-): Promise<void> {
-  const { manifest } = await readAppPackage(directory);
-  const reference = manifest.dependencies?.[dataAppPackage];
-  if (!reference || !/^[\d~^<>=*]/.test(reference)) {
-    throw new ConfigurationError(
-      `package.json needs a published ${dataAppPackage} version or range.`
-    );
-  }
-  let lock: string;
-  try {
-    lock = await readFile(join(directory, 'bun.lock'), 'utf8');
-  } catch {
-    throw new ConfigurationError(
-      `Cannot read a valid bun.lock in ${directory}.`
-    );
-  }
-  let version: string | undefined;
-  for (const name of dataAppPackages) {
-    const declared =
-      manifest.dependencies?.[name] ?? manifest.devDependencies?.[name];
-    if (declared === undefined) continue;
-    if (!/^[\d~^<>=*]/.test(declared))
-      throw new ConfigurationError(
-        `package.json needs a published ${name} version or range.`
-      );
-    const { packages } = readAppLock(lock, directory, declared, name);
-    const resolved = lockedVersion(packages, name);
-    if (!resolved || !Bun.semver.satisfies(resolved, declared))
-      throw new ConfigurationError(
-        `bun.lock does not resolve the declared ${name} package. Run bun install before checking.`
-      );
-    if (version && resolved !== version)
-      throw new ConfigurationError(
-        'Data app packages must resolve to the same version.'
-      );
-    version = resolved;
-  }
-}
-
-export function readAppLock(
-  source: string,
-  directory: string,
-  reference?: string,
-  name = dataAppPackage
-): {
-  packages: Record<string, unknown>;
-} {
-  try {
-    const value = parseJsonc(source);
-    const workspaces = isRecord(value) && value.workspaces;
-    const root = isRecord(workspaces) && workspaces[''];
-    const dependencies = isRecord(root) &&
-      isRecord(root.dependencies) && {
-        ...(isRecord(root.devDependencies) ? root.devDependencies : {}),
-        ...root.dependencies,
-      };
-    if (
-      !isRecord(value) ||
-      !isRecord(value.packages) ||
-      !isRecord(dependencies) ||
-      (reference !== undefined && dependencies[name] !== reference)
-    )
-      throw new Error();
-    return { packages: value.packages };
-  } catch {
-    throw new ConfigurationError(
-      `Cannot read a valid bun.lock matching package.json in ${directory}.`
-    );
-  }
-}
-
-export function lockedVersion(
-  packages: Record<string, unknown>,
-  name: string
-): string | undefined {
-  const entry = packages[name];
-  if (!Array.isArray(entry) || typeof entry[0] !== 'string') return;
-  const version = entry[0].slice(`${name}@`.length);
-  return entry[0].startsWith(`${name}@`) &&
-    /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version)
-    ? version
-    : undefined;
-}
-
+/** Peer dependency ranges of the given packages, as the starter locks them. */
 export function recommendedDataAppPeers(
-  dataAppPayload: DataAppPayload,
-  names: readonly string[] = dataAppPackages
+  { starter }: DataAppPayload,
+  names: Iterable<string>
 ): Record<string, string> {
-  const { packages } = readAppLock(
-    dataAppPayload.starter['bun.lock']!,
-    'CLI starter',
-    recommendedDataAppVersion(dataAppPayload)
-  );
-  const peers: Record<string, string> = {};
-  for (const name of names) {
+  const { packages } = readAppLock(starter['bun.lock']!, 'CLI starter');
+  const peers = Array.from(names, name => {
     const entry = packages[name];
-    if (!Array.isArray(entry)) continue;
-    const metadata = entry.find(
-      value => isRecord(value) && isRecord(value.peerDependencies)
-    );
-    if (!isRecord(metadata) || !isRecord(metadata.peerDependencies)) continue;
-    for (const [peer, range] of Object.entries(metadata.peerDependencies)) {
-      if (typeof range !== 'string')
-        throw new ConfigurationError(
-          'The CLI starter lockfile has invalid data app peer dependencies.'
-        );
-      peers[peer] = range;
-    }
-  }
-  return peers;
-}
-
-function parseJsonc(source: string): unknown {
-  let withoutComments = '';
-  let inString = false;
-  let escaped = false;
-  for (let index = 0; index < source.length; index++) {
-    const character = source[index]!;
-    const next = source[index + 1];
-    if (inString) {
-      withoutComments += character;
-      if (escaped) escaped = false;
-      else if (character === '\\') escaped = true;
-      else if (character === '"') inString = false;
-    } else if (character === '"') {
-      inString = true;
-      withoutComments += character;
-    } else if (character === '/' && next === '/') {
-      while (index < source.length && source[index] !== '\n') index++;
-      withoutComments += '\n';
-    } else if (character === '/' && next === '*') {
-      index += 2;
-      while (
-        index < source.length &&
-        !(source[index] === '*' && source[index + 1] === '/')
-      )
-        index++;
-      if (index >= source.length) throw new Error('Unterminated JSONC comment');
-      index++;
-      withoutComments += ' ';
-    } else {
-      withoutComments += character;
-    }
-  }
-  if (inString) throw new Error('Unterminated JSONC string');
-  let withoutTrailingCommas = '';
-  inString = false;
-  escaped = false;
-  for (let index = 0; index < withoutComments.length; index++) {
-    const character = withoutComments[index]!;
-    if (inString) {
-      withoutTrailingCommas += character;
-      if (escaped) escaped = false;
-      else if (character === '\\') escaped = true;
-      else if (character === '"') inString = false;
-    } else if (character === '"') {
-      inString = true;
-      withoutTrailingCommas += character;
-    } else if (
-      character === ',' &&
-      /^[\s]*[}\]]/.test(withoutComments.slice(index + 1))
-    ) {
-      continue;
-    } else {
-      withoutTrailingCommas += character;
-    }
-  }
-  return JSON.parse(withoutTrailingCommas) as unknown;
+    const metadata: unknown = Array.isArray(entry)
+      ? entry.find(value => isRecord(value) && isRecord(value.peerDependencies))
+      : undefined;
+    return isRecord(metadata) && isStringRecord(metadata.peerDependencies)
+      ? metadata.peerDependencies
+      : {};
+  });
+  return Object.assign({}, ...peers) as Record<string, string>;
 }

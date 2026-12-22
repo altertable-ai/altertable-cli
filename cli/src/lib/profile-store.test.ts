@@ -3,8 +3,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { kvGet } from '@/lib/config.ts';
-import { kvSet } from '@/lib/config.ts';
+import { kvGet, kvSet } from '@/lib/config-files.ts';
 import {
   DEFAULT_PROFILE_NAME,
   ensureProfileExists,

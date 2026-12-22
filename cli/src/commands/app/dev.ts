@@ -2,15 +2,17 @@ import { resolve } from 'node:path';
 
 import { startAppDevProxy } from '@/commands/app/lib/dev-proxy.ts';
 import { prepareFilePreview } from '@/commands/app/lib/file-dev.ts';
+import { readAppManifest } from '@/commands/app/lib/manifest.ts';
 import {
   appDirectory,
+  appDirectoryArgs,
   assertAppOutputMode,
   requireAppScripts,
-  runAppCommand,
+  runAppCommands,
 } from '@/commands/app/lib/run.ts';
-import { checkAppScope } from '@/commands/app/lib/scope.ts';
+import { assertAppScope } from '@/commands/app/lib/scope.ts';
 import { defineCommand } from '@/lib/command.ts';
-import { CliError, EXIT_GENERIC } from '@/lib/errors.ts';
+import { CliError } from '@/lib/errors.ts';
 
 export const appDevCommand = defineCommand({
   metadata: {
@@ -25,10 +27,7 @@ export const appDevCommand = defineCommand({
     ],
   },
   args: {
-    dir: {
-      type: 'string',
-      description: 'App directory (default: current directory).',
-    },
+    ...appDirectoryArgs,
     file: {
       type: 'string',
       description:
@@ -43,48 +42,58 @@ export const appDevCommand = defineCommand({
   },
   async run({ args, execution, runtime }) {
     assertAppOutputMode(runtime.context.json, runtime.context.agent);
-    const file =
-      args.file === undefined ? undefined : appFile(args.file, args.dir);
+    const file = appFile(args);
     const port = appPort(args.port) ?? (file ? '25837' : undefined);
     const directory = file
       ? await prepareFilePreview(file, execution.profile)
-      : appDirectory(args.dir);
-    requireAppScripts(directory, ['dev']);
-    if (!file) await checkAppScope(directory, execution.profile);
-    if (!file && (await runAppCommand('install', directory)) !== 0) {
-      return { exitCode: EXIT_GENERIC };
+      : await prepareAppDirectory(args.dir, execution.profile);
+    if (!file) {
+      const exitCode = await runAppCommands(directory, ['install']);
+      if (exitCode !== 0) return { exitCode };
     }
     const proxy = startAppDevProxy(execution);
     try {
-      const environment = {
+      const exitCode = await runAppCommands(directory, ['dev'], {
         ...proxy.environment,
-        ...(file ? { ALTERTABLE_APP_FILE: file } : {}),
-        ...(port ? { PORT: port } : {}),
-      };
-      const exitCode = await runAppCommand('dev', directory, environment);
-      return { exitCode: exitCode === 0 ? 0 : EXIT_GENERIC };
+        ...(file && { ALTERTABLE_APP_FILE: file }),
+        ...(port && { PORT: port }),
+      });
+      return { exitCode };
     } finally {
       await proxy.stop();
     }
   },
 });
 
-function appFile(file: unknown, dir: unknown): string {
+function appFile({
+  file,
+  dir,
+}: {
+  file?: string;
+  dir?: string;
+}): string | undefined {
+  if (file === undefined) return undefined;
   if (dir !== undefined) throw new CliError('Pass either --dir or --file.');
-  if (typeof file !== 'string' || file.length === 0) {
-    throw new CliError('--file requires a file path.');
-  }
+  if (file === '') throw new CliError('--file requires a file path.');
   return resolve(file);
 }
 
-function appPort(value: unknown): string | undefined {
-  if (value === undefined) return undefined;
-  if (
-    typeof value !== 'string' ||
-    !/^[1-9]\d{0,4}$/.test(value) ||
-    Number(value) > 65535
-  ) {
+function appPort(port: string | undefined): string | undefined {
+  if (port === undefined) return undefined;
+  if (!/^[1-9]\d{0,4}$/.test(port) || Number(port) > 65535) {
     throw new CliError('--port must be an integer from 1 to 65535.');
   }
-  return value;
+  return port;
+}
+
+/** Verify the declared scope before granting the app lakehouse access. */
+async function prepareAppDirectory(
+  dir: string | undefined,
+  profile: string
+): Promise<string> {
+  const directory = appDirectory(dir);
+  requireAppScripts(directory, ['dev']);
+  const { scope } = await readAppManifest(directory);
+  assertAppScope(scope, profile);
+  return directory;
 }

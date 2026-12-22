@@ -13,19 +13,23 @@ import { join } from 'node:path';
 import {
   configDir,
   configFile,
-  configGet,
-  configSet,
-  getQueryDefaultLayout,
-  getQueryDefaultMaxColumnWidth,
-  getQueryDefaultPager,
   kvGet,
   kvSet,
   kvUnset,
+} from '@/lib/config-files.ts';
+import {
+  queryDefaultLayout,
+  queryDefaultMaxColumnWidth,
+  queryDefaultPager,
   resolveApiBase,
   resolveManagementApiBase,
 } from '@/lib/config.ts';
 import { ConfigurationError } from '@/lib/errors.ts';
-import { profileConfigFile } from '@/lib/profile-store.ts';
+import {
+  profileConfigFile,
+  configGet,
+  configSet,
+} from '@/lib/profile-store.ts';
 
 let testHome = '';
 const profileName = 'default';
@@ -52,7 +56,16 @@ describe('config', () => {
 
     expect(kvGet(filePath, 'user')).toBe('bob');
     expect(statSync(filePath).mode & 0o777).toBe(0o600);
-    expect(configGet('missing', profileName)).toBe('');
+    expect(configGet('user', profileName)).toBe('');
+  });
+
+  test('refuses a value that would span lines instead of truncating it', () => {
+    const filePath = join(testHome, 'sample');
+
+    expect(() => kvSet(filePath, 'token', 'first\nsecond')).toThrow(
+      'the value contains a line break'
+    );
+    expect(kvGet(filePath, 'token')).toBe('');
   });
 
   test('reports configuration I/O failures instead of treating them as missing files', () => {
@@ -95,19 +108,16 @@ describe('config', () => {
     kvSet(configFile(), 'query_max_width', '48');
     kvSet(configFile(), 'query_layout', 'line');
     kvSet(configFile(), 'query_pager', 'always');
-    expect(getQueryDefaultMaxColumnWidth()).toBe(48);
-    expect(getQueryDefaultLayout()).toBe('line');
-    expect(getQueryDefaultPager()).toBe('always');
+    expect(queryDefaultMaxColumnWidth()).toBe(48);
+    expect(queryDefaultLayout()).toBe('line');
+    expect(queryDefaultPager()).toBe('always');
 
     kvSet(configFile(), 'query_max_width', '4');
     kvSet(configFile(), 'query_layout', 'invalid');
     kvSet(configFile(), 'query_pager', 'sometimes');
-    expect(getQueryDefaultMaxColumnWidth()).toBeUndefined();
-    expect(getQueryDefaultLayout()).toBeUndefined();
-    expect(getQueryDefaultPager()).toBeUndefined();
-
-    kvSet(configFile(), 'query_max_width', '12.5');
-    expect(getQueryDefaultMaxColumnWidth()).toBeUndefined();
+    expect(queryDefaultMaxColumnWidth()).toBe(32);
+    expect(queryDefaultLayout()).toBe('auto');
+    expect(queryDefaultPager()).toBe('auto');
   });
 
   test('keeps global query defaults outside profile config', () => {

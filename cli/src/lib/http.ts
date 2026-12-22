@@ -1,6 +1,5 @@
 import { appendFileSync } from 'node:fs';
 
-import { getCliContext, getConnectTimeoutMs } from '@/context.ts';
 import { readEnv } from '@/lib/env.ts';
 import {
   CliError,
@@ -16,13 +15,13 @@ import {
 } from '@/lib/http-retry.ts';
 import { logDebug } from '@/lib/log.ts';
 import {
-  redactResponseBodyForDebug,
-  redactSensitiveJsonString,
+  redactBody,
   redactSensitiveJsonValue,
   truncateBodySnippet,
 } from '@/lib/redact.ts';
-import { getOutputSink } from '@/lib/runtime.ts';
+import { getCliContext, getOutputSink } from '@/lib/runtime.ts';
 import {
+  DEFAULT_CONNECT_TIMEOUT_MS,
   DEFAULT_READ_TIMEOUT_MS,
   STREAM_READ_TIMEOUT_MS,
 } from '@/lib/transport-defaults.ts';
@@ -32,7 +31,8 @@ import { USER_AGENT } from '@/version.ts';
 export type HttpSendOptions = {
   method: string;
   url: string;
-  authHeader: string;
+  /** `Authorization` header value; omitted for unauthenticated requests. */
+  authorization?: string;
   body?: string | Blob | ArrayBuffer | ReadableStream;
   contentType?: string;
   extraHeaders?: Record<string, string>;
@@ -52,66 +52,6 @@ type MockHttpEntry = {
   chunked?: boolean;
   retryAfter?: string;
 };
-
-type UndiciAgentOptions = {
-  keepAliveTimeout: number;
-  keepAliveMaxTimeout: number;
-  headersTimeout: number;
-  bodyTimeout: number;
-  connect?: { rejectUnauthorized: boolean };
-};
-
-function createDispatcher(options: UndiciAgentOptions): unknown {
-  try {
-    const undici = require('undici') as {
-      Agent: new (options: UndiciAgentOptions) => unknown;
-    };
-    return new undici.Agent(options);
-  } catch {
-    return undefined;
-  }
-}
-
-/** Best-effort shared keep-alive dispatcher; mock requests bypass fetch entirely. */
-let sharedDispatcher: unknown;
-let sharedDispatcherInitialized = false;
-
-export function getSharedDispatcher(): unknown {
-  if (sharedDispatcherInitialized) {
-    return sharedDispatcher;
-  }
-
-  sharedDispatcherInitialized = true;
-  sharedDispatcher = createDispatcher({
-    keepAliveTimeout: 30_000,
-    keepAliveMaxTimeout: 60_000,
-    headersTimeout: 0,
-    bodyTimeout: 0,
-  });
-
-  return sharedDispatcher;
-}
-
-/** Same keep-alive dispatcher, with TLS verification off for --ignore-ssl-errors. */
-let insecureDispatcher: unknown;
-let insecureDispatcherInitialized = false;
-
-function getInsecureDispatcher(): unknown {
-  if (insecureDispatcherInitialized) {
-    return insecureDispatcher;
-  }
-
-  insecureDispatcherInitialized = true;
-  insecureDispatcher = createDispatcher({
-    keepAliveTimeout: 30_000,
-    keepAliveMaxTimeout: 60_000,
-    headersTimeout: 0,
-    bodyTimeout: 0,
-    connect: { rejectUnauthorized: false },
-  });
-
-  return insecureDispatcher;
-}
 
 export function shouldIgnoreSslErrors(): boolean {
   return (
@@ -135,12 +75,9 @@ function warnInsecureTlsOnce(): void {
 }
 
 /**
- * Bun's fetch reads `tls` and `timeout`; Node/undici reads `dispatcher`. Set
- * both so the escape hatch works under either runtime.
- *
- * Both runtimes otherwise abort a response that stays silent for 300s, which
- * kills long-running queries whatever `--read-timeout` says. The connect and
- * read timeouts are enforced through `signal` instead.
+ * Bun otherwise aborts a response that stays silent for 300s, which kills
+ * long-running queries whatever `--read-timeout` says. The connect and read
+ * timeouts are enforced through `signal` instead.
  */
 export function buildFetchInit(
   options: HttpSendOptions,
@@ -158,38 +95,29 @@ export function buildFetchInit(
     body: options.body,
     signal,
     timeout: false,
-    dispatcher: ignoreSslErrors
-      ? getInsecureDispatcher()
-      : getSharedDispatcher(),
     ...(ignoreSslErrors ? { tls: { rejectUnauthorized: false } } : {}),
   } as RequestInit;
 }
 
 function resolveConnectTimeoutMs(options: HttpSendOptions): number {
-  return options.connectTimeoutMs ?? getConnectTimeoutMs();
+  return (
+    options.connectTimeoutMs ??
+    getCliContext().connectTimeoutMs ??
+    DEFAULT_CONNECT_TIMEOUT_MS
+  );
 }
 
 export function resolveReadTimeoutMs(
   options: HttpSendOptions,
   streamDefault = DEFAULT_READ_TIMEOUT_MS
 ): number {
-  if (options.readTimeoutMs !== undefined) {
-    return options.readTimeoutMs;
-  }
-  const contextReadTimeoutMs = getCliContext().readTimeoutMs;
-  if (contextReadTimeoutMs !== undefined) {
-    return contextReadTimeoutMs;
-  }
-  return streamDefault;
+  return (
+    options.readTimeoutMs ?? getCliContext().readTimeoutMs ?? streamDefault
+  );
 }
 
 export function resolveFetchTimeoutMs(options: HttpSendOptions): number {
-  const connectTimeoutMs = resolveConnectTimeoutMs(options);
-  const readTimeoutMs = resolveReadTimeoutMs(options);
-  if (readTimeoutMs > 0) {
-    return connectTimeoutMs + readTimeoutMs;
-  }
-  return connectTimeoutMs;
+  return resolveConnectTimeoutMs(options) + resolveReadTimeoutMs(options);
 }
 
 /** Flatten an Error's `cause` chain into a readable detail (e.g. fetch failed -> TLS reason). */
@@ -304,7 +232,7 @@ function findMatchingMock(
     const urlMatches = options.url.includes(mock.urlPattern);
     const methodMatches = !mock.method || mock.method === options.method;
     const authMatches =
-      !mock.authPattern || options.authHeader.includes(mock.authPattern);
+      !mock.authPattern || options.authorization?.includes(mock.authPattern);
     return urlMatches && methodMatches && authMatches;
   });
 
@@ -313,26 +241,6 @@ function findMatchingMock(
   }
 
   return matchingMocks[Math.min(attemptIndex, matchingMocks.length - 1)];
-}
-
-function createChunkedMockStream(body: string): ReadableStream<Uint8Array> {
-  const encoder = new TextEncoder();
-  const lines = body.split('\n');
-
-  return new ReadableStream<Uint8Array>({
-    start(controller) {
-      for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
-        const line = lines[lineIndex];
-        if (line === undefined) {
-          continue;
-        }
-        const suffix =
-          lineIndex < lines.length - 1 ? '\n' : body.endsWith('\n') ? '\n' : '';
-        controller.enqueue(encoder.encode(`${line}${suffix}`));
-      }
-      controller.close();
-    },
-  });
 }
 
 async function readMockResponse(
@@ -353,26 +261,18 @@ async function readMockResponse(
   const status = match.status ?? 200;
   if (status >= 200 && status < 300) return match;
 
-  throwHttpError(
-    status,
-    match.body,
-    options.method,
-    options.url,
-    options.authPlane,
-    match.retryAfter ?? null
-  );
+  throw httpError(options, status, match.body, match.retryAfter ?? null);
 }
 
 function streamMockResponse({
   body,
   chunked,
 }: MockHttpEntry): ReadableStream<Uint8Array> {
-  if (chunked) return createChunkedMockStream(body);
-
+  const chunks = chunked ? body.split(/(?<=\n)/) : [body];
   const encoder = new TextEncoder();
   return new ReadableStream<Uint8Array>({
     start(controller) {
-      controller.enqueue(encoder.encode(body));
+      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
       controller.close();
     },
   });
@@ -388,16 +288,6 @@ export function redactHeaderValue(
   return headerValue;
 }
 
-export function redactAuthHeader(authHeader: string): string {
-  const colonIndex = authHeader.indexOf(': ');
-  if (colonIndex === -1) {
-    return authHeader;
-  }
-  const headerName = authHeader.slice(0, colonIndex);
-  const headerValue = authHeader.slice(colonIndex + 2);
-  return `${headerName}: ${redactHeaderValue(headerName, headerValue)}`;
-}
-
 function logHttpRequest(options: HttpSendOptions): void {
   const logPath = readEnv('ALTERTABLE_HTTP_LOG');
   if (!logPath) {
@@ -406,16 +296,17 @@ function logHttpRequest(options: HttpSendOptions): void {
 
   let payload = '';
   if (typeof options.body === 'string') {
-    payload = redactSensitiveJsonString(options.body);
+    payload = redactBody(options.body);
   } else if (options.body instanceof Blob) {
     payload = '@blob';
   } else if (options.body !== undefined) {
     payload = '@stream';
   }
 
+  const auth = options.authorization ? 'Authorization: [REDACTED]' : '';
   appendFileSync(
     logPath,
-    `METHOD=${options.method}\nURL=${options.url}\nAUTH=${redactAuthHeader(options.authHeader)}\nPAYLOAD=${payload}\n---\n`
+    `METHOD=${options.method}\nURL=${options.url}\nAUTH=${auth}\nPAYLOAD=${payload}\n---\n`
   );
 }
 
@@ -437,35 +328,33 @@ function httpExtractBodyDetail(body: string): string | undefined {
       return `Response: ${JSON.stringify(redactSensitiveJsonValue(parsed))}`;
     } catch {
       return getCliContext().debug
-        ? `Response: ${redactResponseBodyForDebug(body)}`
+        ? `Response: ${redactBody(body, 2)}`
         : `Response: ${truncateBodySnippet(body)}`;
     }
   }
   if (trimmed && getCliContext().debug) {
-    return `Response body: ${redactResponseBodyForDebug(body)}`;
+    return `Response body: ${redactBody(body, 2)}`;
   }
   return undefined;
 }
 
-function throwHttpError(
+function httpError(
+  options: HttpSendOptions,
   status: number,
   body: string,
-  method: string,
-  url: string,
-  authPlane?: AuthPlane,
-  retryAfterHeader?: string | null
-): never {
-  throw new HttpError({
+  retryAfterHeader: string | null
+): HttpError {
+  return new HttpError({
     status,
     body,
-    method,
-    url,
-    parsedDetail:
+    method: options.method,
+    url: options.url,
+    details:
       httpExtractBodyDetail(body) ??
-      (authPlane === 'lakehouse' && body.trim()
+      (options.authPlane === 'lakehouse' && body.trim()
         ? truncateBodySnippet(body)
         : undefined),
-    authPlane,
+    authPlane: options.authPlane,
     retryAfterHeader,
   });
 }
@@ -475,13 +364,7 @@ export function buildRequestHeaders(
 ): Record<string, string> {
   const headers: Record<string, string> = {};
 
-  const colonIndex = options.authHeader.indexOf(': ');
-  if (colonIndex !== -1) {
-    const authName = options.authHeader.slice(0, colonIndex);
-    const authValue = options.authHeader.slice(colonIndex + 2);
-    headers[authName] = authValue;
-  }
-
+  if (options.authorization) headers.Authorization = options.authorization;
   headers['User-Agent'] = USER_AGENT;
   Object.assign(headers, options.extraHeaders);
 
@@ -517,48 +400,24 @@ async function executeLiveRequest(options: HttpSendOptions): Promise<string> {
     waitingFor: 'waiting for the server',
   });
 
-  logHttpRequest(options);
-  logDebug(`Request: ${options.method} ${options.url}`);
-
-  logHttpDebug([
+  const trace = [
     `> ${options.method} ${options.url}`,
     ...Object.entries(headers).map(
       ([key, value]) => `> ${key}: ${redactHeaderValue(key, value)}`
     ),
-  ]);
-
-  let response: Response;
-  try {
-    response = await fetch(
-      options.url,
-      buildFetchInit(options, headers, signal)
-    );
-  } catch (error) {
-    throw transportError(options, signal, budget, error);
-  }
-
-  let responseBody: string;
-  try {
-    responseBody = await response.text();
-  } catch (error) {
-    throw transportError(options, signal, budget, error);
-  }
-
+  ];
+  const response = await openResponse(options, headers, signal, budget, trace);
+  const body = await readResponseText(response, options, signal, budget);
   logHttpDebug([
     `< HTTP/${response.status}`,
-    ...(responseBody ? [redactResponseBodyForDebug(responseBody)] : []),
+    ...(body ? [redactBody(body, 2)] : []),
   ]);
 
-  if (response.status >= 200 && response.status < 300) {
-    return responseBody;
-  }
-
-  throwHttpError(
+  if (response.ok) return body;
+  throw httpError(
+    options,
     response.status,
-    responseBody,
-    options.method,
-    options.url,
-    options.authPlane,
+    body,
     response.headers.get('Retry-After')
   );
 }
@@ -566,87 +425,97 @@ async function executeLiveRequest(options: HttpSendOptions): Promise<string> {
 async function executeLiveStream(
   options: HttpSendOptions
 ): Promise<ReadableStream<Uint8Array>> {
-  const headers = buildRequestHeaders(options);
-  const connectTimeoutMs = resolveConnectTimeoutMs(options);
   const readTimeoutMs = resolveReadTimeoutMs(options, STREAM_READ_TIMEOUT_MS);
   const abortController = new AbortController();
+  const { signal } = abortController;
   let timeout: ReturnType<typeof setTimeout> | undefined;
-  const clearActiveTimeout = () => {
-    if (timeout === undefined) {
-      return;
-    }
-    clearTimeout(timeout);
-    timeout = undefined;
-  };
   let activeBudget: TimeoutBudget = {
     flags: '--connect-timeout',
-    durationMs: connectTimeoutMs,
+    durationMs: resolveConnectTimeoutMs(options),
     waitingFor: 'waiting for the server to respond',
   };
   const budget = () => activeBudget;
+  const clearActiveTimeout = () => clearTimeout(timeout);
   const startTimeout = (next: TimeoutBudget) => {
-    clearActiveTimeout();
     activeBudget = next;
     timeout = setTimeout(() => abortController.abort(), next.durationMs);
   };
-  const readBudget: TimeoutBudget = {
-    flags: '--read-timeout',
-    durationMs: readTimeoutMs,
-    waitingFor: 'reading the response',
-  };
+
   startTimeout(activeBudget);
-
-  logHttpRequest(options);
-  logDebug(`Request: ${options.method} ${options.url}`);
-
   let response: Response;
   try {
-    response = await fetch(
-      options.url,
-      buildFetchInit(options, headers, abortController.signal)
+    response = await openResponse(
+      options,
+      buildRequestHeaders(options),
+      signal,
+      budget
     );
+  } finally {
     clearActiveTimeout();
-  } catch (error) {
-    clearActiveTimeout();
-    throw transportError(options, abortController.signal, budget, error);
   }
 
-  if (response.status >= 200 && response.status < 300) {
-    if (!response.body) {
-      throw new NetworkError('Response body is missing.');
-    }
-    if (readTimeoutMs > 0) {
-      startTimeout(readBudget);
-    }
+  if (response.ok && !response.body) {
+    throw new NetworkError('Response body is missing.');
+  }
+  if (readTimeoutMs > 0) {
+    startTimeout({
+      flags: '--read-timeout',
+      durationMs: readTimeoutMs,
+      waitingFor: 'reading the response',
+    });
+  }
+  if (response.ok && response.body) {
     return wrapResponseStream(
       response.body,
       clearActiveTimeout,
-      abortController.signal,
+      signal,
       budget,
       options
     );
   }
 
-  if (readTimeoutMs > 0) {
-    startTimeout(readBudget);
-  }
-
-  let responseBody: string;
+  let body: string;
   try {
-    responseBody = await response.text();
-  } catch (error) {
-    throw transportError(options, abortController.signal, budget, error);
+    body = await readResponseText(response, options, signal, budget);
   } finally {
     clearActiveTimeout();
   }
-  throwHttpError(
+  throw httpError(
+    options,
     response.status,
-    responseBody,
-    options.method,
-    options.url,
-    options.authPlane,
+    body,
     response.headers.get('Retry-After')
   );
+}
+
+async function openResponse(
+  options: HttpSendOptions,
+  headers: Record<string, string>,
+  signal: AbortSignal,
+  budget: () => TimeoutBudget,
+  trace: string[] = []
+): Promise<Response> {
+  logHttpRequest(options);
+  logDebug(`Request: ${options.method} ${options.url}`);
+  logHttpDebug(trace);
+  try {
+    return await fetch(options.url, buildFetchInit(options, headers, signal));
+  } catch (error) {
+    throw transportError(options, signal, budget, error);
+  }
+}
+
+async function readResponseText(
+  response: Response,
+  options: HttpSendOptions,
+  signal: AbortSignal,
+  budget: () => TimeoutBudget
+): Promise<string> {
+  try {
+    return await response.text();
+  } catch (error) {
+    throw transportError(options, signal, budget, error);
+  }
 }
 
 async function sendWithRetries<T>(
@@ -657,14 +526,13 @@ async function sendWithRetries<T>(
   const maxAttempts = options.maxAttempts ?? MAX_RETRY_ATTEMPTS;
   const mockFile = readEnv('ALTERTABLE_MOCK_HTTP_FILE');
 
-  for (let attemptIndex = 0; attemptIndex < maxAttempts; attemptIndex += 1) {
+  for (let attemptIndex = 0; ; attemptIndex += 1) {
     try {
-      if (mockFile) {
-        return formatMockResponse(
-          await readMockResponse(mockFile, options, attemptIndex)
-        );
-      }
-      return await sendLive(options);
+      return mockFile
+        ? formatMockResponse(
+            await readMockResponse(mockFile, options, attemptIndex)
+          )
+        : await sendLive(options);
     } catch (error) {
       if (
         !(error instanceof HttpError) ||
@@ -677,12 +545,9 @@ async function sendWithRetries<T>(
       ) {
         throw error;
       }
-
       await delayBeforeHttpRetry(attemptIndex, error.retryAfterHeader ?? null);
     }
   }
-
-  throw new NetworkError('Request failed after retries.');
 }
 
 export function httpSend(options: HttpSendOptions): Promise<string> {
