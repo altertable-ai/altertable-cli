@@ -1,5 +1,4 @@
 import {
-  type ConfigureAuthPlane,
   type ConfigureVerifyResult,
   formatConfigureVerifyRemediation,
 } from '@/lib/profile-status.ts';
@@ -18,10 +17,6 @@ import {
 } from '@/ui/document.ts';
 import type { SelectOption } from '@/ui/prompts.ts';
 import { TERMINAL_INDENT } from '@/ui/renderers/terminal.ts';
-
-const ACTIVE_PROFILE_MARK = '✓';
-const INACTIVE_PROFILE_MARK = ' ';
-const PROFILE_NAME_HEADER = `${INACTIVE_PROFILE_MARK} NAME`;
 
 function linkedUrl(value: string): DisplayText {
   return /^https?:\/\//.test(value) ? [span(value, 'accent', value)] : value;
@@ -122,18 +117,11 @@ export function profileInspectToJson(
   return { profile, next_steps: profileInspectNextSteps(profile, false) };
 }
 
-function formatProfilePrincipal(profile: ProfileInspect): string {
-  if (profile.principal.email) {
-    return profile.principal.name
-      ? `${profile.principal.name} <${profile.principal.email}>`
-      : profile.principal.email;
-  }
-  if (profile.principal.slug) {
-    return profile.principal.name
-      ? `${profile.principal.name} (${profile.principal.slug})`
-      : profile.principal.slug;
-  }
-  return profile.principal.name ?? 'not set';
+function formatProfilePrincipal({ principal }: ProfileInspect): string {
+  const { name, email, slug } = principal;
+  if (email) return name ? `${name} <${email}>` : email;
+  if (slug) return name ? `${name} (${slug})` : slug;
+  return name ?? 'not set';
 }
 
 export function buildProfileListView(
@@ -145,12 +133,9 @@ export function buildProfileListView(
         rows: profiles,
         columns: [
           {
-            header: PROFILE_NAME_HEADER,
+            header: '  NAME',
             cell: profile => [
-              span(
-                `${profile.active ? ACTIVE_PROFILE_MARK : INACTIVE_PROFILE_MARK} ${profile.name}`,
-                'strong'
-              ),
+              span(`${profile.active ? '✓' : ' '} ${profile.name}`, 'strong'),
             ],
           },
           {
@@ -212,10 +197,6 @@ export type ProfileStatusResult = {
   verification: ConfigureVerifyResult;
 };
 
-function verificationPlaneLabel(plane: ConfigureAuthPlane): string {
-  return plane === 'management' ? 'Management:' : 'Lakehouse:';
-}
-
 function verificationSummary(result: ConfigureVerifyResult): string {
   if (result.configured.length === 0) {
     return 'no credentials configured';
@@ -232,7 +213,7 @@ function verificationRows(result: ConfigureVerifyResult): DisplayRow[] {
     value: verificationSummary(result),
   };
   const planes: DisplayRow[] = result.configured.map(plane => ({
-    label: verificationPlaneLabel(plane),
+    label: plane === 'management' ? 'Management:' : 'Lakehouse:',
     value: result.verified[plane] ? 'verified' : 'failed',
     level: 1,
   }));
@@ -255,15 +236,9 @@ export function buildProfileStatusView(
   );
 }
 
-export function profileStatusToJson(
-  result: ProfileStatusResult
-): Record<string, unknown> {
-  return {
-    profile: result.profile,
-    verification: {
-      configured: result.verification.configured,
-      verified: result.verification.verified,
-      errors: result.verification.errors,
-    },
-  };
+export function profileStatusToJson({
+  profile,
+  verification: { configured, verified, errors },
+}: ProfileStatusResult): Record<string, unknown> {
+  return { profile, verification: { configured, verified, errors } };
 }

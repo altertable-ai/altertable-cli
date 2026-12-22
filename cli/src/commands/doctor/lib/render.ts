@@ -6,6 +6,19 @@ import type {
 import { span, type DisplayTextStyle } from '@/ui/document.ts';
 import { renderDisplayText } from '@/ui/terminal/styles.ts';
 
+export function formatDoctorReport(report: DoctorReport): string {
+  const labelWidth = Math.max(
+    ...report.checks.map(check => check.label.length)
+  );
+  return [
+    renderDisplayText([span('Altertable CLI doctor', 'heading')]),
+    '',
+    ...report.checks.flatMap(check => formatCheckResult(check, labelWidth)),
+    '',
+    formatSummary(report),
+  ].join('\n');
+}
+
 const STATUS_DISPLAY: Record<
   DoctorCheckStatus,
   { icon: string; style: DisplayTextStyle }
@@ -20,69 +33,37 @@ function formatCheckResult(
   check: DoctorCheckResult,
   labelWidth: number
 ): string[] {
-  const display = STATUS_DISPLAY[check.status];
-  const lines = [
+  const { icon, style } = STATUS_DISPLAY[check.status];
+  const notes = [
+    ...(check.http_status === undefined
+      ? []
+      : [`HTTP status: ${check.http_status}`]),
+    ...(typeof check.details === 'string' ? [`Details: ${check.details}`] : []),
+    ...(check.remediation ?? []),
+  ];
+  const indent = ' '.repeat(labelWidth + 4);
+  return [
     renderDisplayText([
-      span(display.icon, display.style),
+      span(icon, style),
       span(` ${check.label.padEnd(labelWidth)}  `, 'strong'),
       span(check.message, check.status === 'skipped' ? 'muted' : undefined),
     ]),
+    ...notes.map(note =>
+      renderDisplayText([span(`${indent}${note}`, 'muted')])
+    ),
   ];
-  if (check.http_status !== undefined) {
-    lines.push(
-      renderDisplayText([
-        span(
-          `${' '.repeat(labelWidth + 4)}HTTP status: ${check.http_status}`,
-          'muted'
-        ),
-      ])
-    );
-  }
-  if (typeof check.details === 'string') {
-    lines.push(
-      renderDisplayText([
-        span(`${' '.repeat(labelWidth + 4)}Details: ${check.details}`, 'muted'),
-      ])
-    );
-  }
-  for (const remediation of check.remediation ?? []) {
-    lines.push(
-      renderDisplayText([
-        span(`${' '.repeat(labelWidth + 4)}${remediation}`, 'muted'),
-      ])
-    );
-  }
-  return lines;
 }
 
-function formatSummary(report: DoctorReport): string {
-  const values = [
-    `${report.summary.passed} passed`,
-    report.summary.warnings > 0
-      ? `${report.summary.warnings} warned`
-      : undefined,
-    report.summary.failed > 0 ? `${report.summary.failed} failed` : undefined,
-    report.summary.skipped > 0
-      ? `${report.summary.skipped} skipped`
-      : undefined,
-  ].filter((value): value is string => value !== undefined);
-  const style: DisplayTextStyle = report.healthy ? 'success' : 'error';
+function formatSummary({ healthy, summary }: DoctorReport): string {
+  const counts = [
+    `${summary.passed} passed`,
+    summary.warnings > 0 && `${summary.warnings} warned`,
+    summary.failed > 0 && `${summary.failed} failed`,
+    summary.skipped > 0 && `${summary.skipped} skipped`,
+  ].filter(Boolean);
   return renderDisplayText([
     span('Result: ', 'strong'),
-    span(report.healthy ? 'healthy' : 'unhealthy', style),
-    span(` · ${values.join(', ')}`, 'muted'),
+    span(healthy ? 'healthy' : 'unhealthy', healthy ? 'success' : 'error'),
+    span(` · ${counts.join(', ')}`, 'muted'),
   ]);
-}
-
-export function formatDoctorReport(report: DoctorReport): string {
-  const labelWidth = Math.max(
-    ...report.checks.map(check => check.label.length)
-  );
-  return [
-    renderDisplayText([span('Altertable CLI doctor', 'heading')]),
-    '',
-    ...report.checks.flatMap(check => formatCheckResult(check, labelWidth)),
-    '',
-    formatSummary(report),
-  ].join('\n');
 }

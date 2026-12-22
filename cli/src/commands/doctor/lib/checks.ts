@@ -29,112 +29,6 @@ import {
 import { secretStoreDisplay } from '@/lib/secrets.ts';
 import { VERSION } from '@/version.ts';
 
-function passOutcome(
-  message: string,
-  details?: Record<string, unknown>
-): DoctorCheckOutcome {
-  return { status: 'pass', message, details };
-}
-
-function failOutcome(
-  message: string,
-  code: string,
-  remediation: string[],
-  details?: Record<string, unknown>
-): DoctorCheckOutcome {
-  return { status: 'fail', message, code, remediation, details };
-}
-
-function profileSource(context: DoctorCheckContext): string {
-  if (envConfigMode()) return 'environment configuration';
-  if (context.execution.cli.profile) return '--profile';
-  if (readEnv('ALTERTABLE_PROFILE')) return 'ALTERTABLE_PROFILE';
-  return configGetGlobal('active_profile')
-    ? 'active profile'
-    : 'default profile';
-}
-
-function formatManagementIdentity(body: string): string {
-  return formatWhoamiPrincipalLine(parseWhoamiResponse(body));
-}
-
-function rowContainsProbeValue(row: LakehouseRow): boolean {
-  return Array.isArray(row) ? row.includes(1) : Object.values(row).includes(1);
-}
-
-function validateLakehouseProbeResponse(body: string): void {
-  const result = parseLakehouseQueryResponse(body);
-  if (!result.rows.some(rowContainsProbeValue)) {
-    throw new ParseError('Lakehouse probe returned an unexpected result.', {
-      details: 'Expected SELECT 1 to return the numeric value 1.',
-    });
-  }
-}
-
-function managementCredentialRemediation(
-  context: DoctorCheckContext
-): string[] {
-  if (context.interactive) {
-    return [
-      'Run: altertable login',
-      'Or run: altertable profile configure --scope management',
-    ];
-  }
-  return [
-    `Run: printf '%s' "$KEY" | altertable profile configure --api-key-stdin --env <name>`,
-    'Or set: ALTERTABLE_API_KEY and ALTERTABLE_ENV',
-  ];
-}
-
-function lakehouseCredentialRemediation(context: DoctorCheckContext): string[] {
-  if (context.interactive) {
-    return [
-      'Run: altertable login',
-      'Or run: altertable profile configure --scope lakehouse',
-    ];
-  }
-  return [
-    `Run: printf '%s' "$PASSWORD" | altertable profile configure --user <username> --password-stdin`,
-    'Or set: ALTERTABLE_BASIC_AUTH_TOKEN or ALTERTABLE_LAKEHOUSE_USERNAME and ALTERTABLE_LAKEHOUSE_PASSWORD',
-  ];
-}
-
-function checkManagementCredentialPresence(
-  auth: ProfileAuth,
-  context: DoctorCheckContext
-): DoctorCheckOutcome {
-  if (auth.management === 'none') {
-    return failOutcome(
-      'No management credentials configured.',
-      'configuration_error',
-      managementCredentialRemediation(context)
-    );
-  }
-  return passOutcome(`Configured (${auth.management}).`, {
-    auth: auth.management,
-  });
-}
-
-function checkLakehouseCredentialPresence(
-  auth: ProfileAuth,
-  context: DoctorCheckContext
-): DoctorCheckOutcome {
-  if (auth.lakehouse === 'none') {
-    return failOutcome(
-      'No lakehouse credentials configured.',
-      'configuration_error',
-      lakehouseCredentialRemediation(context)
-    );
-  }
-  return passOutcome(`Configured (${auth.lakehouse}).`, {
-    auth: auth.lakehouse,
-  });
-}
-
-function offlineSkipReason(context: DoctorCheckContext): string | undefined {
-  return context.offline ? 'Offline mode.' : undefined;
-}
-
 export function createDoctorChecks(): DoctorCheck[] {
   let profileAuth: ProfileAuth | undefined;
 
@@ -198,7 +92,11 @@ export function createDoctorChecks(): DoctorCheck[] {
       label: 'Management auth',
       requires: ['credentials.store'],
       run: context =>
-        checkManagementCredentialPresence(requireProfileAuth(), context),
+        checkCredentialPresence(
+          'management',
+          requireProfileAuth(),
+          managementCredentialRemediation(context)
+        ),
     },
     {
       id: 'management.api',
@@ -216,7 +114,7 @@ export function createDoctorChecks(): DoctorCheck[] {
           },
           context.execution
         );
-        const identity = formatManagementIdentity(body);
+        const identity = formatWhoamiPrincipalLine(parseWhoamiResponse(body));
         return passOutcome(`${endpoint} · ${identity}`, { endpoint, identity });
       },
       remediation: context => [
@@ -229,7 +127,11 @@ export function createDoctorChecks(): DoctorCheck[] {
       label: 'Lakehouse auth',
       requires: ['credentials.store'],
       run: context =>
-        checkLakehouseCredentialPresence(requireProfileAuth(), context),
+        checkCredentialPresence(
+          'lakehouse',
+          requireProfileAuth(),
+          lakehouseCredentialRemediation(context)
+        ),
     },
     {
       id: 'lakehouse.api',
@@ -251,4 +153,81 @@ export function createDoctorChecks(): DoctorCheck[] {
       ],
     },
   ];
+}
+
+function passOutcome(
+  message: string,
+  details?: Record<string, unknown>
+): DoctorCheckOutcome {
+  return { status: 'pass', message, details };
+}
+
+function profileSource(context: DoctorCheckContext): string {
+  if (envConfigMode()) return 'environment configuration';
+  if (context.execution.cli.profile) return '--profile';
+  if (readEnv('ALTERTABLE_PROFILE')) return 'ALTERTABLE_PROFILE';
+  return configGetGlobal('active_profile')
+    ? 'active profile'
+    : 'default profile';
+}
+
+function rowContainsProbeValue(row: LakehouseRow): boolean {
+  return Array.isArray(row) ? row.includes(1) : Object.values(row).includes(1);
+}
+
+function validateLakehouseProbeResponse(body: string): void {
+  const result = parseLakehouseQueryResponse(body);
+  if (!result.rows.some(rowContainsProbeValue)) {
+    throw new ParseError('Lakehouse probe returned an unexpected result.', {
+      details: 'Expected SELECT 1 to return the numeric value 1.',
+    });
+  }
+}
+
+function managementCredentialRemediation(
+  context: DoctorCheckContext
+): string[] {
+  if (context.interactive) {
+    return [
+      'Run: altertable login',
+      'Or run: altertable profile configure --scope management',
+    ];
+  }
+  return [
+    `Run: printf '%s' "$KEY" | altertable profile configure --api-key-stdin --env <name>`,
+    'Or set: ALTERTABLE_API_KEY and ALTERTABLE_ENV',
+  ];
+}
+
+function lakehouseCredentialRemediation(context: DoctorCheckContext): string[] {
+  if (context.interactive) {
+    return [
+      'Run: altertable login',
+      'Or run: altertable profile configure --scope lakehouse',
+    ];
+  }
+  return [
+    `Run: printf '%s' "$PASSWORD" | altertable profile configure --user <username> --password-stdin`,
+    'Or set: ALTERTABLE_BASIC_AUTH_TOKEN or ALTERTABLE_LAKEHOUSE_USERNAME and ALTERTABLE_LAKEHOUSE_PASSWORD',
+  ];
+}
+
+function checkCredentialPresence(
+  plane: keyof ProfileAuth,
+  auth: ProfileAuth,
+  remediation: string[]
+): DoctorCheckOutcome {
+  if (auth[plane] === 'none') {
+    return {
+      status: 'fail',
+      message: `No ${plane} credentials configured.`,
+      code: 'configuration_error',
+      remediation,
+    };
+  }
+  return passOutcome(`Configured (${auth[plane]}).`, { auth: auth[plane] });
+}
+
+function offlineSkipReason(context: DoctorCheckContext): string | undefined {
+  return context.offline ? 'Offline mode.' : undefined;
 }
