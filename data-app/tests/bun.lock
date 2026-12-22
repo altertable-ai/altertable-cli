@@ -5,8 +5,8 @@
     "": {
       "name": "data-app-browser-tests",
       "dependencies": {
-        "@altertable/data-app": "0.84.0",
-        "@altertable/data-app-bun": "0.84.0",
+        "@altertable/data-app": "0.85.0",
+        "@altertable/data-app-bun": "0.85.0",
       },
       "devDependencies": {
         "@playwright/test": "1.63.0",
@@ -17,13 +17,13 @@
     },
   },
   "packages": {
-    "@altertable/data-app": ["@altertable/data-app@0.84.0", "", { "dependencies": { "@internationalized/date": "3.12.4", "chrono-node": "2.10.3" } }, "sha512-zw3SAhIgu+33snJILSpsGehOWHJeLPZaZdOg3tNksSWx1ti4bsgMvjavr7Y+VxryqmRCicwGisyA+pi6sxqyGw=="],
+    "@altertable/data-app": ["@altertable/data-app@0.85.0", "", { "dependencies": { "@internationalized/date": "3.12.4", "chrono-node": "2.10.3" } }, "sha512-wf1KX+6gb/dohykTFXrm8wpMls9f7tRzCc1vNn1yzO+zOF5Ya39k/02WJTIRw+fViocnzjLqlKOoRXZDO2rM5g=="],
 
-    "@altertable/data-app-bun": ["@altertable/data-app-bun@0.84.0", "", { "dependencies": { "@altertable/data-app": "0.84.0", "@altertable/data-app-manifest": "0.84.0", "@altertable/lakehouse": "0.4.1", "get-tsconfig": "4.14.3" }, "bin": { "data-app-preview": "bin/preview.js" } }, "sha512-9mjfWy9M4DW4h8xNWkJjko/ZivgvatcW1GQyejGJiZlb578/GsNfWniglEQ81qMAgikQzaDQTsuyKKe+u5dbSQ=="],
+    "@altertable/data-app-bun": ["@altertable/data-app-bun@0.85.0", "", { "dependencies": { "@altertable/data-app": "0.85.0", "@altertable/data-app-manifest": "0.85.0", "@altertable/lakehouse": "0.5.0", "get-tsconfig": "4.14.7" }, "bin": { "data-app-preview": "bin/preview.js" } }, "sha512-IhOaKLL8dvjFGNN7mrBImJ+RAsZmPeMGyr3TGVC1A0kI5sjU4sf3VQ5crrL+JuNqAZYIJteO793dFRYyrHBvew=="],
 
-    "@altertable/data-app-manifest": ["@altertable/data-app-manifest@0.84.0", "", { "dependencies": { "typescript": "5.9.3" } }, "sha512-5AQRca0A4BrHOxG+kWUqeYTQcuWzCOEPgsCmTqaTk9HCFI7ptSqQNs+txTaRdJmuRHlR2py4yK+ZVzfxewD1xg=="],
+    "@altertable/data-app-manifest": ["@altertable/data-app-manifest@0.85.0", "", { "dependencies": { "typescript": "5.9.3" } }, "sha512-qvn1Bxcl196k+Nr4/aS2+3ZBpTTn+eyCfoJ5270KtFaAY5DtZrZSattzMK4Iw7jo7eoEutXvj2aZ/b5MPyD1HQ=="],
 
-    "@altertable/lakehouse": ["@altertable/lakehouse@0.4.1", "", {}, "sha512-m7d15cWt+WUGW7lVw2KYGD+Se8MzO25G7SWSuFd+OasBxWmOJNa2IrgvOHGVEbnZ+kexTUy9NjAGQ69sG4V91w=="],
+    "@altertable/lakehouse": ["@altertable/lakehouse@0.5.0", "", {}, "sha512-a4kAIdxuXVyQXNled+oIGydDuclzNBL+5zQPVizf1BzLNbEMcbuy64NRvWG4PZOEt11ht58JTiGjxvPUJcFC2w=="],
 
     "@internationalized/date": ["@internationalized/date@3.12.4", "", { "dependencies": { "@swc/helpers": "^0.5.0" } }, "sha512-M1dEn4c1U1HsSlaVR8upZtSqvXrTkHDfv18H01uCSJyjVLDxnBR38v/fMxecmlwXKR4i9HeZcmgQAPE6A+aGJQ=="],
 
@@ -91,7 +91,7 @@
 
     "chrono-node": ["chrono-node@2.10.3", "", {}, "sha512-MOfrzXgSMZTH4SZ5gyRKQCVwiCrCKY+uYkSJiWoRLXS88DA6WGJm8UjgS+VVEuUQeew/UUXaxrO+SeDn/WCisg=="],
 
-    "get-tsconfig": ["get-tsconfig@4.14.3", "", { "dependencies": { "resolve-pkg-maps": "^1.0.0" } }, "sha512-++QEw4DIY7WGoukz+/+A/8dGYPT9l9yIadnmSgZ8Rjr3YVSVDipQSO9CdnJo9ePqFqUUqh+wk9uIaoiAwsiPkA=="],
+    "get-tsconfig": ["get-tsconfig@4.14.7", "", { "dependencies": { "resolve-pkg-maps": "^1.0.0" } }, "sha512-uT5DTS9DxGH3MRSl+tqgUAeHHOG9eiJQQS6U3fWoP3W2o3qeo8EZTGXVy97+/0RGZTykasxCr2coaVs/vGsujA=="],
 
     "oxlint-tsgolint": ["oxlint-tsgolint@7.0.2003", "", { "optionalDependencies": { "@oxlint-tsgolint/darwin-arm64": "7.0.2003", "@oxlint-tsgolint/darwin-x64": "7.0.2003", "@oxlint-tsgolint/linux-arm64": "7.0.2003", "@oxlint-tsgolint/linux-x64": "7.0.2003", "@oxlint-tsgolint/win32-arm64": "7.0.2003", "@oxlint-tsgolint/win32-x64": "7.0.2003" }, "bin": { "tsgolint": "./bin/tsgolint.js" } }, "sha512-VnK4zlqgmgq/7ZcjzCk/WpN8kKFsYGcB85Io9qT3wL4K8Un3RKmJkp793crNETieMusPMKOA4a+Mw2wbteI6TQ=="],
 

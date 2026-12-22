@@ -1,6 +1,10 @@
 import { queryCancelCommand } from '@/commands/query/cancel.ts';
 import { queryRunArgs } from '@/commands/query/lib/args.ts';
 import { parseQueryStatement } from '@/commands/query/lib/statement.ts';
+import {
+  readVisualizationSpec,
+  renderVisualization,
+} from '@/commands/query/lib/visualization.ts';
 import { queryListCommand } from '@/commands/query/list.ts';
 import { queryShowCommand } from '@/commands/query/show.ts';
 import { queryTopCommand } from '@/commands/query/top.ts';
@@ -27,6 +31,7 @@ export const queryCommand = defineCommand({
       'altertable query "SELECT 1" --format csv --output results.csv',
       'altertable query @report.sql --format csv --output results.csv',
       'altertable query "SELECT date_trunc(\'day\', now())" --timezone Europe/Paris',
+      'altertable query @revenue.sql --visualization spec.json --title "Daily revenue" --output revenue.html',
       'altertable query list',
       'altertable query show <query-id>',
       'altertable query top --watch',
@@ -55,6 +60,16 @@ export const queryCommand = defineCommand({
     if (explicitOptions.has('output') && outputPath === undefined) {
       throw new CliError('--output requires a file path.');
     }
+    const visualizationPath = nonEmptyString(args.visualization);
+    if (
+      explicitOptions.has('visualization') &&
+      visualizationPath === undefined
+    ) {
+      throw new CliError('--visualization requires a file path.');
+    }
+    if (explicitOptions.has('title') && visualizationPath === undefined) {
+      throw new CliError('--title requires --visualization.');
+    }
     const sessionId = nonEmptyString(args['session-id']);
     const input: LakehouseQueryInput = {
       statement,
@@ -70,6 +85,29 @@ export const queryCommand = defineCommand({
       timezone: parseTimezone(nonEmptyString(args.timezone)?.trim()),
     };
 
+    if (visualizationPath !== undefined) {
+      rejectFlags(
+        ['format', ...DISPLAY_FLAGS],
+        '--visualization',
+        explicitOptions
+      );
+      if (outputPath === undefined) {
+        throw new CliError(
+          '--visualization requires --output, e.g. --output chart.html.'
+        );
+      }
+      if (outputPath.toLowerCase().endsWith('.png')) {
+        throw new CliError(
+          '--visualization writes HTML; PNG is not supported yet. Pass an --output path that ends in .html.'
+        );
+      }
+      const spec = await readVisualizationSpec(visualizationPath);
+      const result = await executeLakehouseQuery(input, execution, !sink.json);
+      const html = await renderVisualization(result, spec, args.title);
+      await Bun.write(outputPath, html);
+      return;
+    }
+
     if (args.format && args.format !== 'markdown') {
       const { format } = args;
       if (sink.json) {
@@ -77,7 +115,7 @@ export const queryCommand = defineCommand({
           `--format ${format} cannot be combined with --json or --agent. Those flags expect structured CLI JSON output.`
         );
       }
-      rejectDisplayFlags(format, explicitOptions);
+      rejectFlags(DISPLAY_FLAGS, `--format ${format}`, explicitOptions);
       const stream = await executeLakehouseQueryBytes(
         { ...input, format },
         execution
@@ -95,13 +133,16 @@ export const queryCommand = defineCommand({
   },
 });
 
-function rejectDisplayFlags(
-  format: string,
+const DISPLAY_FLAGS = ['layout', 'columns', 'max-width', 'pager'];
+
+function rejectFlags(
+  flags: readonly string[],
+  option: string,
   explicitOptions: ReadonlySet<string>
 ): void {
-  for (const flag of ['layout', 'columns', 'max-width', 'pager']) {
+  for (const flag of flags) {
     if (explicitOptions.has(flag)) {
-      throw new CliError(`--${flag} cannot be used with --format ${format}.`);
+      throw new CliError(`--${flag} cannot be used with ${option}.`);
     }
   }
 }

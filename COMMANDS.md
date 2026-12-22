@@ -931,6 +931,8 @@ altertable query list|show|top|cancel
 | Option | Description |
 | --- | --- |
 | `--format <CSV\|JSONL\|PARQUET\|MARKDOWN>` | Result format: csv, jsonl, and parquet stream from the API; markdown is rendered by the CLI. Use global --json for structured JSON Values: csv, jsonl, parquet, markdown. |
+| `--visualization <VISUALIZATION>` | JSON visualization spec file; draws the result as a chart in one self-contained HTML page; requires --output |
+| `--title <TITLE>` | Title above the chart; requires --visualization |
 | `--layout <AUTO\|TABLE\|LINE>` | Human layout: auto, table, or line Values: auto, table, line. |
 | `--columns <COLUMNS>` | Comma-separated columns to show |
 | `--max-width <MAX-WIDTH>` | Maximum display width for table columns Default: "32". |
@@ -959,6 +961,7 @@ altertable query "SELECT event, timestamp FROM analytics.main.events ORDER BY ti
 altertable query "SELECT 1" --format csv --output results.csv
 altertable query @report.sql --format csv --output results.csv
 altertable query "SELECT date_trunc('day', now())" --timezone Europe/Paris
+altertable query @revenue.sql --visualization spec.json --title "Daily revenue" --output revenue.html
 altertable query list
 altertable query show <query-id>
 altertable query top --watch

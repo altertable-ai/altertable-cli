@@ -15,6 +15,15 @@ export const queryRunArgs = defineArguments({
       'Result format: csv, jsonl, and parquet stream from the API; markdown is rendered by the CLI. Use global --json for structured JSON',
     options: [...LAKEHOUSE_API_QUERY_FORMATS, 'markdown'],
   },
+  visualization: {
+    type: 'string',
+    description:
+      'JSON visualization spec file; draws the result as a chart in one self-contained HTML page; requires --output',
+  },
+  title: {
+    type: 'string',
+    description: 'Title above the chart; requires --visualization',
+  },
   ...queryDisplayArgs,
   'compute-size': {
     type: 'string',

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Draw a query result as a chart with `altertable query "SELECT …" --visualization spec.json --title "Daily revenue" --output revenue.html`. The CLI checks the JSON spec before running the query and writes one self-contained HTML file.
 - Run a query in a session time zone with `altertable query --timezone Europe/Paris`, so `date_trunc`, `time_bucket`, and other local-time functions use that zone instead of UTC. The CLI checks the IANA name before sending the query.
 - List running queries with `altertable query list`.
 - Monitor running queries with `altertable query top`: start time, elapsed time, progress, processed and estimated rows, compute size, worker, memory, disk, and client. Sort with `--sort elapsed|progress|rows|memory|disk`, and add `--watch` (`-w`) to refresh every second until Ctrl+C.
@@ -17,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Generate, preview, and upgrade data apps with data-app 0.84.0. New projects use the published starter with view-bound widgets, a shared `app.ts` declaration, and a `maxAge` on each query, so previews cache results as hosts do; directory and file previews verify its scope statically. Page refreshes reload the whole page, and links can focus a single widget. `app lint --lakehouse` supports apps on both the new query-ID clients and earlier SQL clients. Upgrades preserve existing source and identity; source changes for breaking SDK releases remain author-owned.
+- Generate, preview, and upgrade data apps with data-app 0.85.0. New projects use the published starter with wide-screen layouts, view-bound widgets, a shared `app.ts` declaration, and a `maxAge` on each query, so previews cache results as hosts do; directory and file previews verify its scope statically. Page refreshes reload the whole page, and links can focus a single widget. `app lint --lakehouse` supports apps on both the new query-ID clients and earlier SQL clients. Upgrades preserve existing source and identity; source changes for breaking SDK releases remain author-owned.
 - Raise the default `--connect-timeout` from 5 to 30 seconds, so queries that take a few seconds to start responding no longer time out.
 - Timeout errors now name the CLI flag that fired, explain that the limit is client-side (the request may still be running on the server, and slow networks can cause it), and say how to raise it.
 - Print warnings on stderr as `[WARN] …` lines, or with `--json` and `--agent` as one-line JSON objects with `warning`, `code`, and `message`, so stderr holds one JSON object per line. The warning about secrets passed on the command line now goes to stderr instead of stdout.
