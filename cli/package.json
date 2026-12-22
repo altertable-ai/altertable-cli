@@ -58,6 +58,7 @@
   "devDependencies": {
     "@altertable/data-app-examples": "0.84.0",
     "@altertable/data-app-manifest": "0.84.0",
+    "@altertable/data-app-visualization": "0.85.0",
     "@types/bun": "1.4.3",
     "eslint-plugin-no-relative-import-paths": "1.6.1",
     "knip": "6.32.2",

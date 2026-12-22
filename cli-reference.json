@@ -1610,6 +1610,26 @@
               ]
             },
             {
+              "name": "visualization",
+              "aliases": [],
+              "type": "string",
+              "description": "JSON visualization spec file; draws the result as a chart in one self-contained HTML page; requires --output",
+              "required": false,
+              "repeatable": false,
+              "scope": "command",
+              "values": []
+            },
+            {
+              "name": "title",
+              "aliases": [],
+              "type": "string",
+              "description": "Title above the chart; requires --visualization",
+              "required": false,
+              "repeatable": false,
+              "scope": "command",
+              "values": []
+            },
+            {
               "name": "layout",
               "aliases": [],
               "type": "enum",
@@ -1747,6 +1767,7 @@
             "altertable query \"SELECT 1\" --format csv --output results.csv",
             "altertable query @report.sql --format csv --output results.csv",
             "altertable query \"SELECT date_trunc('day', now())\" --timezone Europe/Paris",
+            "altertable query @revenue.sql --visualization spec.json --title \"Daily revenue\" --output revenue.html",
             "altertable query list",
             "altertable query show <query-id>",
             "altertable query top --watch"

@@ -389,6 +389,9 @@ altertable query "SELECT id, email, plan FROM analytics.main.users LIMIT 100" --
 altertable query "SELECT id, email, plan FROM analytics.main.users LIMIT 100" --format markdown
 altertable query "SELECT id, email, plan FROM analytics.main.users LIMIT 100" --json
 
+# Chart as one self-contained HTML file
+altertable query @revenue.sql --visualization spec.json --title "Daily revenue" --output revenue.html
+
 # Request options
 altertable query "SELECT 1" --compute-size M
 altertable query "SELECT * FROM users" --catalog analytics --schema main --dialect snowflake
@@ -406,6 +409,29 @@ altertable --agent query "SELECT 1"
 ```
 
 Human output is the default and respects `--layout auto|table|line`, `--columns`, `--max-width`, and `--pager auto|always|never`. Use `--format csv|jsonl|parquet` to stream those encodings from the lakehouse API, `--format markdown` for CLI-rendered markdown, or the global `--json`/`--agent` flags for structured JSON. API-native formats cannot be combined with `--json`/`--agent` or layout/pager flags. `--output` writes to a file (stdout by default). `--compute-size` defaults to `AUTO` (omitted with `--session-id` unless set explicitly). `--timezone` sets the session time zone to an IANA name such as `Europe/Paris`; without it, the session runs in UTC.
+
+#### Charts
+
+`--visualization` takes the path of a JSON spec, draws the query result as a chart, and writes one HTML page that opens in any browser without a network connection. The spec names a chart type and the result columns to draw:
+
+```json
+{
+  "type": "chart",
+  "x": "day",
+  "series": [
+    { "id": "revenue", "label": "Revenue", "value": "revenue", "mark": "bar" }
+  ],
+  "valueFormat": { "kind": "currency", "currency": "USD" }
+}
+```
+
+The types are `chart`, `pie`, `beeswarm`, `scatter`, `breakdown`, `heatmap`, `funnel-flow`, `funnel`, `retention`, `journey`, and `ranked-list`. The [`@altertable/data-app-visualization`](https://www.npmjs.com/package/@altertable/data-app-visualization) package documents them and ships a JSON Schema for each.
+
+- `--title` adds a title above the chart.
+- `--output` is required, and replaces an existing file.
+- The CLI checks the spec before running the query, and its columns against the result. It draws nothing from an empty result, or from one that reached a row limit set by the server.
+- The page holds every column of the result, including those the chart does not show. Select only what you want to share.
+- PNG output is not supported yet, and `--format`, `--layout`, `--columns`, `--max-width`, and `--pager` do not apply.
 
 Set display defaults in `~/.config/altertable/config`:
 
