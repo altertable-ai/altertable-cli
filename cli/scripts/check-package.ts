@@ -2,25 +2,15 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { smokeNpmBundle } from '@/../scripts/smoke-npm-bundle.ts';
+import { repositoryRoot, run } from '@/../scripts/process.ts';
+import { smokeCli } from '@/../scripts/smoke-cli.ts';
 
-const packageDirectory = join(import.meta.dir, '..');
 const directory = await mkdtemp(join(tmpdir(), 'altertable-npm-consumer-'));
-
-async function run(command: string[]): Promise<void> {
-  const child = Bun.spawn(command, {
-    cwd: packageDirectory,
-    stdout: 'inherit',
-    stderr: 'inherit',
-  });
-  if (await child.exited) {
-    throw new Error(`Package check failed: ${command.join(' ')}`);
-  }
-}
-
 try {
   const archive = join(directory, 'cli.tgz');
-  await run([process.execPath, 'pm', 'pack', '--filename', archive]);
+  await run([process.execPath, 'pm', 'pack', '--filename', archive], {
+    cwd: join(repositoryRoot, 'cli'),
+  });
   await run(['tar', '-xzf', archive, '-C', directory]);
   const manifest = await Bun.file(
     join(directory, 'package/package.json')
@@ -31,9 +21,11 @@ try {
   ) {
     throw new Error('Packed CLI name or executable entry is incorrect.');
   }
-  await smokeNpmBundle([
-    `--bundle=${join(directory, 'package', manifest.bin.altertable)}`,
+  await smokeCli([
+    process.execPath,
+    join(directory, 'package', manifest.bin.altertable),
   ]);
+  console.log(`Bun ${Bun.version}: packed CLI smoke test passed.`);
 } finally {
   await rm(directory, { recursive: true, force: true });
 }
