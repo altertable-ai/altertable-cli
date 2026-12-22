@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 
-import { CommandParseError, executeCommand } from '@/lib/command-parser.ts';
+import { executeCommand } from '@/lib/command-parser.ts';
 import { defineCommand } from '@/lib/command.ts';
+import { CommandParseError } from '@/lib/errors.ts';
 import { createCliRuntime } from '@/lib/runtime.ts';
 import { runWithCliRuntime } from '@/test-utils/runtime.ts';
 
@@ -273,7 +274,7 @@ describe('command composition', () => {
     expect(received).toBe('--json');
   });
 
-  test('resolves aliases, subcommands, and intentional direct operands', async () => {
+  test('selects subcommands by name or alias, and only before an operand', async () => {
     const runtime = createCliRuntime({
       debug: false,
       json: false,
@@ -282,13 +283,13 @@ describe('command composition', () => {
     const calls: string[] = [];
     const parent = defineCommand({
       metadata: { name: 'query', alias: 'q' },
-      soleDirectOperands: ['show'],
       args: {
         statement: {
           type: 'positional',
           required: false,
           directRequired: true,
         },
+        note: { type: 'positional', required: false },
       },
       subcommands: {
         show: defineCommand({
@@ -300,17 +301,22 @@ describe('command composition', () => {
         }),
       },
       run({ args }) {
-        calls.push(`direct:${String(args.statement)}`);
+        calls.push(`direct:${String(args.statement)}:${String(args.note)}`);
       },
     });
     const root = defineCommand({ subcommands: { query: parent } });
 
     await runWithCliRuntime(runtime, async () => {
-      await executeCommand(root, ['q', 'show']);
-      await executeCommand(root, ['query', 'show', 'query-1']);
+      await executeCommand(root, ['q', 'show', 'query-1']);
+      await executeCommand(root, ['query', 'SELECT 1', 'show']);
+      await executeCommand(root, ['query', '--', 'show']);
     });
 
-    expect(calls).toEqual(['direct:show', 'subcommand:query-1']);
+    expect(calls).toEqual([
+      'subcommand:query-1',
+      'direct:SELECT 1:show',
+      'direct:show:undefined',
+    ]);
   });
 
   test('honors the option separator and validates the invocation contract', async () => {

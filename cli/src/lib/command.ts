@@ -1,7 +1,6 @@
 import type { ExecutionContext } from '@/lib/execution-context.ts';
 import type { CliRuntime, OutputSink } from '@/lib/runtime.ts';
 
-export type Resolvable<T> = T | Promise<T> | (() => T | Promise<T>);
 export const POSITIONAL_COMPLETION_KINDS = [
   'finite',
   'file',
@@ -21,11 +20,11 @@ export const COMMAND_ARGUMENT_TYPES = [
 export type CommandArgumentType = (typeof COMMAND_ARGUMENT_TYPES)[number];
 
 type CommandArgumentFields = {
-  type?: CommandArgumentType;
+  type: CommandArgumentType;
   alias?: string | readonly string[];
   description?: string;
   required?: boolean;
-  default?: unknown;
+  default?: string;
   options?: readonly string[];
   values?: readonly string[];
   completion?: Exclude<PositionalCompletionKind, 'finite'>;
@@ -44,7 +43,7 @@ type DeprecatedCommandArgument = Omit<
   CommandArgumentFields,
   'type' | 'required' | 'default' | 'directRequired'
 > & {
-  type?: Exclude<CommandArgumentType, 'positional'>;
+  type: Exclude<CommandArgumentType, 'positional'>;
   required?: false;
   default?: undefined;
   directRequired?: undefined;
@@ -141,15 +140,9 @@ export type CommandRunResult = {
 };
 
 export type CommandDefinition<T extends CommandArguments = CommandArguments> = {
-  metadata?: Resolvable<CommandMetadata | undefined>;
-  args?: Resolvable<T>;
-  subcommands?: Resolvable<Record<string, Resolvable<Command>>>;
-  /**
-   * Values that select direct execution only when they are the command's sole
-   * positional operand. Use this for intentional parent/subcommand name collisions
-   * (for example a keyword that is both a statement and a subcommand name).
-   */
-  soleDirectOperands?: readonly string[];
+  metadata?: CommandMetadata;
+  args?: T;
+  subcommands?: Record<string, Command>;
   run?: (
     context: CommandRunContext<T>
   ) => void | CommandRunResult | Promise<void | CommandRunResult>;
@@ -169,17 +162,14 @@ export function defineCommand<
   return definition;
 }
 
+export function declaredArguments(command: Command): CommandArguments {
+  return command.args ?? {};
+}
+
 export function commandArgumentValues(
   argument: CommandArgument
 ): readonly string[] {
   if (argument.values) return argument.values;
   if (argument.type === 'enum' && argument.options) return argument.options;
   return [];
-}
-
-export async function resolveCommandValue<T>(value: Resolvable<T>): Promise<T> {
-  if (typeof value === 'function') {
-    return await (value as () => T | Promise<T>)();
-  }
-  return await value;
 }

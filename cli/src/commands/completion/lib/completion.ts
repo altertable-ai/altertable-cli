@@ -18,7 +18,7 @@ import {
 } from '@/commands/completion/lib/format.ts';
 import {
   buildCompletionSpec,
-  type CompletionNode,
+  type CompletionSpec,
 } from '@/commands/completion/lib/spec.ts';
 import type { Command } from '@/lib/command.ts';
 import { readEnv } from '@/lib/env.ts';
@@ -35,7 +35,8 @@ import {
 import { renderDocumentText } from '@/ui/renderers/terminal.ts';
 
 export type GetRootCommand = () => Command;
-export type SupportedShell = 'bash' | 'zsh' | 'fish';
+export const SUPPORTED_SHELLS = ['bash', 'fish', 'zsh'] as const;
+export type SupportedShell = (typeof SUPPORTED_SHELLS)[number];
 export type InstallResult = {
   shell: SupportedShell;
   completionPath: string;
@@ -47,7 +48,6 @@ export type InstallResult = {
 type InstallTarget = { completionPath: string; rcPath?: string };
 type InstallOptions = { updateRc?: boolean };
 
-export const SUPPORTED_SHELLS = ['bash', 'fish', 'zsh'] as const;
 const START_MARKER = '# >>> altertable completion >>>';
 const END_MARKER = '# <<< altertable completion <<<';
 const COMPLETION_DOCS_URL =
@@ -162,14 +162,14 @@ function upsertManagedBlock(existing: string, block: string): string {
   return prefix ? `${prefix}\n\n${block}` : block;
 }
 
-export async function formatCompletionScript(
+export function formatCompletionScript(
   shell: SupportedShell,
   rootCommand: Command
-): Promise<string> {
-  return formatScript(shell, await buildCompletionSpec(rootCommand));
+): string {
+  return formatScript(shell, buildCompletionSpec(rootCommand));
 }
 
-function formatScript(shell: SupportedShell, spec: CompletionNode): string {
+function formatScript(shell: SupportedShell, spec: CompletionSpec): string {
   if (shell === 'bash') return formatBashCompletion(spec);
   if (shell === 'zsh') return formatZshCompletion(spec);
   return formatFishCompletion(spec);
@@ -197,12 +197,12 @@ export async function refreshInstalledCompletions(
   root: Command,
   command: string
 ): Promise<void> {
-  let spec: CompletionNode | undefined;
+  let spec: CompletionSpec | undefined;
   for (const shell of SUPPORTED_SHELLS) {
     try {
       const { completionPath } = installTarget(shell);
       const stat = await lstat(completionPath);
-      spec ??= await buildCompletionSpec(root);
+      spec ??= buildCompletionSpec(root);
       const expected = installedScript(formatScript(shell, spec));
       if (!(await matchesInstalledScript(completionPath, expected, stat)))
         continue;

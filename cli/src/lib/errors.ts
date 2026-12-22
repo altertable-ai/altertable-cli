@@ -45,19 +45,16 @@ export function isErrnoError(error: unknown, code: string): boolean {
 
 export class CliError extends Error {
   exitCode: number;
-  cause?: unknown;
   details?: string;
 
   constructor(message: string, options: CliErrorOptions = {}) {
-    super(message);
+    super(
+      message,
+      options.cause === undefined ? undefined : { cause: options.cause }
+    );
     this.name = 'CliError';
     this.exitCode = options.exitCode ?? EXIT_GENERIC;
-    if (options.cause !== undefined) {
-      this.cause = options.cause;
-    }
-    if (options.details !== undefined) {
-      this.details = options.details;
-    }
+    this.details = options.details;
   }
 }
 
@@ -74,6 +71,14 @@ export function assertRetrieved<T>(
   return value;
 }
 
+/** The command line itself is malformed; the CLI answers with usage help. */
+export class CommandParseError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'CommandParseError';
+  }
+}
+
 export class ConfigurationError extends CliError {
   constructor(message: string, options: CliErrorOptions = {}) {
     super(message, { ...options, exitCode: options.exitCode ?? EXIT_CONFIG });
@@ -81,32 +86,22 @@ export class ConfigurationError extends CliError {
   }
 }
 
-function httpStatusExitCode(status: number): number {
-  if (status === 401) {
-    return EXIT_AUTH;
-  }
-  if (status === 403) {
-    return EXIT_FORBIDDEN;
-  }
-  if (status === 404) {
-    return EXIT_NOT_FOUND;
-  }
-  if (status === 409) {
-    return EXIT_CONFLICT;
-  }
-  if (status === 422) {
-    return EXIT_VALIDATION;
-  }
-  if (status === 429) {
-    return EXIT_RATE_LIMIT;
-  }
-  if (status >= 500) {
-    return EXIT_SERVER;
-  }
-  if (status >= 400) {
-    return EXIT_GENERIC;
-  }
-  return EXIT_GENERIC;
+type HttpStatusKind = { code: string; exitCode: number };
+
+const HTTP_STATUS_KINDS: Record<number, HttpStatusKind> = {
+  401: { code: 'auth_failed', exitCode: EXIT_AUTH },
+  403: { code: 'forbidden', exitCode: EXIT_FORBIDDEN },
+  404: { code: 'not_found', exitCode: EXIT_NOT_FOUND },
+  409: { code: 'conflict', exitCode: EXIT_CONFLICT },
+  422: { code: 'validation_error', exitCode: EXIT_VALIDATION },
+  429: { code: 'rate_limited', exitCode: EXIT_RATE_LIMIT },
+};
+
+function httpStatusKind(status: number): HttpStatusKind {
+  if (status >= 500) return { code: 'server_error', exitCode: EXIT_SERVER };
+  return (
+    HTTP_STATUS_KINDS[status] ?? { code: 'http_error', exitCode: EXIT_GENERIC }
+  );
 }
 
 export class HttpError extends CliError {
@@ -130,7 +125,7 @@ export class HttpError extends CliError {
     detailsOverride?: string;
   }) {
     super(`Request failed with status ${options.status}.`, {
-      exitCode: options.exitCode ?? httpStatusExitCode(options.status),
+      exitCode: options.exitCode ?? httpStatusKind(options.status).exitCode,
       details: options.detailsOverride ?? options.parsedDetail,
     });
     this.name = 'HttpError';
@@ -221,28 +216,7 @@ export type CliErrorJson = {
 
 export function errorCodeFromError(error: unknown): string {
   if (error instanceof HttpError) {
-    if (error.status === 401) {
-      return 'auth_failed';
-    }
-    if (error.status === 403) {
-      return 'forbidden';
-    }
-    if (error.status === 404) {
-      return 'not_found';
-    }
-    if (error.status === 409) {
-      return 'conflict';
-    }
-    if (error.status === 422) {
-      return 'validation_error';
-    }
-    if (error.status === 429) {
-      return 'rate_limited';
-    }
-    if (error.status >= 500) {
-      return 'server_error';
-    }
-    return 'http_error';
+    return httpStatusKind(error.status).code;
   }
   if (error instanceof QueryError) {
     return 'query_error';
@@ -262,82 +236,45 @@ export function errorCodeFromError(error: unknown): string {
   if (error instanceof CliError) {
     return 'cli_error';
   }
-  if (error instanceof Error && error.name === 'CLIError') {
+  if (error instanceof CommandParseError) {
     return 'usage_error';
   }
   return 'unexpected_error';
 }
 
 export function serializeCliError(error: unknown): CliErrorJson {
-  const exitCode = getCliExitCode(error);
-  const code = errorCodeFromError(error);
-
-  if (error instanceof HttpError) {
-    return {
-      error: true,
-      code,
-      message: error.message,
-      exit_code: exitCode,
-      ...(error.parsedDetail ? { details: error.parsedDetail } : {}),
-      status: error.status,
-    };
-  }
-
-  if (error instanceof CliError) {
-    return {
-      error: true,
-      code,
-      message: error.message,
-      exit_code: exitCode,
-      ...(error.details ? { details: error.details } : {}),
-    };
-  }
-
-  if (error instanceof Error && error.name === 'CLIError') {
-    return {
-      error: true,
-      code: 'usage_error',
-      message: error.message,
-      exit_code: EXIT_GENERIC,
-    };
-  }
-
+  const details =
+    error instanceof HttpError
+      ? error.parsedDetail
+      : error instanceof CliError
+        ? error.details
+        : undefined;
   return {
     error: true,
-    code: 'unexpected_error',
-    message: 'Unexpected error.',
-    exit_code: EXIT_GENERIC,
+    code: errorCodeFromError(error),
+    message: publicErrorMessage(error),
+    exit_code: getCliExitCode(error),
+    ...(details ? { details } : {}),
+    ...(error instanceof HttpError ? { status: error.status } : {}),
   };
 }
 
+/** Only errors the CLI raised itself carry a message meant for users. */
+export function publicErrorMessage(error: unknown): string {
+  return error instanceof CliError || error instanceof CommandParseError
+    ? error.message
+    : 'Unexpected error.';
+}
+
 export function getCliExitCode(error: unknown): number {
-  if (error instanceof CliError) {
-    return error.exitCode;
-  }
-  if (error instanceof Error && error.name === 'CLIError') {
-    return EXIT_GENERIC;
-  }
-  return EXIT_GENERIC;
+  return error instanceof CliError ? error.exitCode : EXIT_GENERIC;
 }
 
-export function isCommandParseError(
-  error: unknown
-): error is Error & { code: string } {
-  return error instanceof Error && error.name === 'CLIError' && 'code' in error;
-}
-
+/** Usage mistakes show examples; failures from the network or the server do not. */
 export function shouldShowCommandExamplesOnError(error: unknown): boolean {
-  if (!(error instanceof CliError)) {
-    return false;
-  }
-  if (
-    error instanceof HttpError ||
-    error instanceof NetworkError ||
-    error instanceof TimeoutError ||
-    error instanceof ParseError ||
-    error instanceof QueryError
-  ) {
-    return false;
-  }
-  return error.exitCode === EXIT_GENERIC;
+  return (
+    error instanceof CliError &&
+    !(error instanceof HttpError || error instanceof QueryError) &&
+    error.exitCode === EXIT_GENERIC
+  );
 }

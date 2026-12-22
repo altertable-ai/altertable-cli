@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
 import {
   CliError,
+  CommandParseError,
   ConfigurationError,
   EXIT_AUTH,
   EXIT_CONFIG,
@@ -229,9 +230,9 @@ describe('JSON error envelope', () => {
   });
 
   test('command parser errors serialize as usage_error', () => {
-    const usageError = new Error('Missing required argument: statement');
-    usageError.name = 'CLIError';
-    Object.assign(usageError, { code: 'ERR_MISSING_ARGS' });
+    const usageError = new CommandParseError(
+      'Missing required argument: statement'
+    );
 
     expect(errorCodeFromError(usageError)).toBe('usage_error');
     expect(getCliExitCode(usageError)).toBe(EXIT_GENERIC);

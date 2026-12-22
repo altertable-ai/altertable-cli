@@ -7,8 +7,8 @@ import { profileRenameCommand } from '@/commands/profile/rename.ts';
 import { profileShowCommand } from '@/commands/profile/show.ts';
 import { profileStatusCommand } from '@/commands/profile/status.ts';
 import { profileSwitchCommand } from '@/commands/profile/switch.ts';
-import { CommandParseError } from '@/lib/command-parser.ts';
 import { defineCommand } from '@/lib/command.ts';
+import { CommandParseError } from '@/lib/errors.ts';
 
 export const profileCommand = defineCommand({
   metadata: {
@@ -39,6 +39,6 @@ export const profileCommand = defineCommand({
     delete: profileDeleteCommand,
   },
   run() {
-    throw new CommandParseError('No command specified.', 'E_NO_COMMAND');
+    throw new CommandParseError('No command specified.');
   },
 });

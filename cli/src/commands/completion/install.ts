@@ -36,7 +36,7 @@ export function createInstallCommand(getRootCommand: GetRootCommand): Command {
     },
     async run({ args, sink }) {
       const shell = resolveShell(nonEmptyString(args.shell));
-      const script = await formatCompletionScript(shell, getRootCommand());
+      const script = formatCompletionScript(shell, getRootCommand());
       const result = await installCompletion(shell, script, {
         updateRc: args['no-rc'] !== true,
       });

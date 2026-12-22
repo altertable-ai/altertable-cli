@@ -16,7 +16,7 @@ export const CLI_REFERENCE_SCHEMA_VERSION = 1;
 
 export type CliReferenceArgument = Omit<
   CommandArgumentDescriptor,
-  'parserRequired' | 'requiredExplicitly'
+  'requiredExplicitly'
 >;
 
 export type CliReferenceCommand = {
@@ -70,7 +70,6 @@ function optionLabel(argument: CliReferenceArgument): string {
 }
 
 function projectArgument({
-  parserRequired: _parserRequired,
   requiredExplicitly: _requiredExplicitly,
   ...argument
 }: CommandArgumentDescriptor): CliReferenceArgument {
@@ -90,11 +89,9 @@ function buildUsage(
     usage.push(
       [
         ...commandPath,
-        hasOptions ? '[options]' : undefined,
+        ...(hasOptions ? ['[options]'] : []),
         ...positionals.map(positionalToken),
-      ]
-        .filter((token): token is string => token !== undefined)
-        .join(' ')
+      ].join(' ')
     );
   }
   if (
@@ -102,11 +99,7 @@ function buildUsage(
     subcommands.length > 0
   ) {
     usage.push(
-      `${commandPath.join(' ')} ${subcommands
-        .map(
-          subcommand => subcommand.metadata.name ?? subcommand.key ?? 'command'
-        )
-        .join('|')}`
+      `${commandPath.join(' ')} ${subcommands.map(({ key }) => key).join('|')}`
     );
   }
 
@@ -117,8 +110,7 @@ function buildCommand(
   descriptor: CommandDescriptor,
   parentPath: readonly string[]
 ): CliReferenceCommand {
-  const name = descriptor.metadata.name ?? descriptor.key ?? 'command';
-  const commandPath = [...parentPath, name];
+  const commandPath = [...parentPath, descriptor.key];
   const commandArguments = descriptor.arguments.map(projectArgument);
   const positionals = commandArguments.filter(
     argument => argument.type === 'positional'
@@ -146,7 +138,6 @@ export function buildCommandReference(
   root: CommandDescriptor,
   cliVersion: string
 ): CommandReferenceModel {
-  const rootName = root.metadata.name ?? 'altertable';
   const topLevelCommands = visibleCommandDescriptors(root.subcommands);
 
   return {
@@ -161,7 +152,7 @@ export function buildCommandReference(
       title,
       commands: topLevelCommands
         .filter(command => command.metadata.commandGroup === id)
-        .map(command => buildCommand(command, [rootName])),
+        .map(command => buildCommand(command, [root.key])),
     })).filter(group => group.commands.length > 0),
   };
 }

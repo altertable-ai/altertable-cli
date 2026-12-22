@@ -131,9 +131,9 @@ describe('api', () => {
     ]);
   });
 
-  test('buildMainCommand top-level names include api and exclude connections', async () => {
-    const spec = await buildCompletionSpec(buildMainCommand());
-    const topLevelNames = spec.subcommands.map(command => command.name);
+  test('buildMainCommand top-level names include api and exclude connections', () => {
+    const topLevelNames =
+      buildCompletionSpec(buildMainCommand()).root.subcommands;
     expect(topLevelNames).toContain('api');
     expect(topLevelNames).not.toContain('connections');
     expect(topLevelNames).not.toContain('service-accounts');

@@ -57,6 +57,24 @@ describe("scriptable exit codes and JSON errors", () => {
     expect(result.stdout.length).toBeGreaterThan(0);
   });
 
+  test("help applies anywhere before the option separator, version only on its own", async () => {
+    const bare = await workspace.runCommand("altertable");
+    expect(bare.exitCode).toBe(0);
+    expect(bare.stdout).toContain("altertable <command> [flags]");
+
+    const nested = await workspace.runCommand("altertable query -h -- 'SELECT 1'");
+    expect(nested.exitCode).toBe(0);
+    expect(nested.stdout).toContain("altertable query [flags] <STATEMENT>");
+
+    const literal = await workspace.runCommand("altertable completion generate -- --help");
+    expect(literal.exitCode).toBe(1);
+    expect(literal.stderr).toContain("Unsupported shell: --help");
+
+    const version = await workspace.runCommand("altertable query --version");
+    expect(version.exitCode).toBe(1);
+    expect(version.stderr).toContain("--version is only valid at the command root.");
+  });
+
   test("a subcommand-only group shows its help when invoked alone", async () => {
     const human = await workspace.runCommand("altertable app");
     expect(human.exitCode).toBe(0);

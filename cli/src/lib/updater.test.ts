@@ -756,7 +756,7 @@ describe('binary self-update', () => {
 });
 
 describe('automatic update checks', () => {
-  test('resolves top-level commands with root value flags', async () => {
+  test('resolves top-level commands with root value flags', () => {
     const root = buildMainCommand();
     for (const [rawArgs, expected] of [
       [['--profile', 'dev', 'query'], 'query'],
@@ -764,7 +764,7 @@ describe('automatic update checks', () => {
       [['--read-timeout=10', 'query'], 'query'],
       [['--', 'query'], undefined],
     ] as const) {
-      const selection = await resolveCommandSelection(root, rawArgs);
+      const selection = resolveCommandSelection(root, rawArgs);
       expect(selection.commandPath.at(0)).toBe(expected);
     }
   });

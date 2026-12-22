@@ -10,7 +10,7 @@ import {
 } from '@/../scripts/command-reference.ts';
 import { buildMainCommand } from '@/cli.ts';
 import {
-  resolveCommandDescriptor,
+  describeCommand,
   validateCommandDescriptor,
 } from '@/lib/command-descriptor.ts';
 import {
@@ -21,8 +21,8 @@ import {
 } from '@/lib/command.ts';
 import { VERSION } from '@/version.ts';
 
-async function resolveReference() {
-  const descriptor = await resolveCommandDescriptor(buildMainCommand());
+function resolveReference() {
+  const descriptor = describeCommand(buildMainCommand());
   validateCommandDescriptor(descriptor);
   return buildCommandReference(descriptor, VERSION);
 }
@@ -58,8 +58,8 @@ type ReferenceSchema = {
 };
 
 describe('command reference', () => {
-  test('renders the canonical model into command documentation', async () => {
-    const reference = renderCommandReferenceMarkdown(await resolveReference());
+  test('renders the canonical model into command documentation', () => {
+    const reference = renderCommandReferenceMarkdown(resolveReference());
 
     expect(reference).toContain(
       '```bash\naltertable query [options] <STATEMENT>\naltertable query list|show|top|cancel\n```'
@@ -85,8 +85,8 @@ describe('command reference', () => {
     ).toBe(reference);
   });
 
-  test('serializes the same model into the versioned JSON contract', async () => {
-    const reference = renderCommandReferenceJson(await resolveReference());
+  test('serializes the same model into the versioned JSON contract', () => {
+    const reference = renderCommandReferenceJson(resolveReference());
     const parsed = JSON.parse(reference);
     const upload = parsed.groups
       .find((group: { id: string }) => group.id === 'ingest')
@@ -113,7 +113,6 @@ describe('command reference', () => {
       subcommands: [],
     });
     expect(reference).not.toContain('"rootDescription"');
-    expect(reference).not.toContain('"parserRequired"');
     expect(reference).not.toContain('"requiredExplicitly"');
     expect(reference).not.toContain('"rename"');
     expect(

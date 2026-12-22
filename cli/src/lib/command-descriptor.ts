@@ -1,10 +1,10 @@
 import {
   commandArgumentValues,
-  resolveCommandValue,
+  declaredArguments,
   type AltertableCommandGroup,
   type Command,
   type CommandArgument,
-  type CommandArguments,
+  type CommandArgumentType,
   type CommandFlagScope,
   type CommandInvocationKind,
   type CommandMetadata,
@@ -24,37 +24,36 @@ export type ResolvedCommandMetadata = {
 export type CommandArgumentDescriptor = {
   name: string;
   aliases: string[];
-  type: string;
+  type: CommandArgumentType;
   description: string;
   required: boolean;
-  parserRequired: boolean;
   requiredExplicitly: boolean;
   repeatable: boolean;
   scope: CommandFlagScope;
   values: string[];
   positionalCompletion?: PositionalCompletionKind;
   valueHint?: string;
-  default?: unknown;
+  default?: string;
 };
 
 /**
  * Resolved command contract shared by help, structured help, completion, and
- * generated documentation. `key` is the name used in the parent registry;
- * `metadata.name` is the canonical public command name.
+ * generated documentation. `key` is the name in the parent registry, which
+ * `validateCommandDescriptor` keeps equal to `metadata.name`.
  */
 export type CommandDescriptor = {
-  key?: string;
+  key: string;
   metadata: ResolvedCommandMetadata;
   arguments: CommandArgumentDescriptor[];
-  soleDirectOperands: string[];
   subcommands: CommandDescriptor[];
 };
 
-function asStringArray(
+/** Values declared as one string or a list, as a list. */
+export function stringList(
   value: string | readonly string[] | undefined
 ): string[] {
-  if (Array.isArray(value)) return value.map(String);
-  return value === undefined ? [] : [String(value)];
+  if (value === undefined) return [];
+  return typeof value === 'string' ? [value] : [...value];
 }
 
 /**
@@ -66,14 +65,23 @@ export function aliasFlagToken(alias: string): string {
   return alias.length === 1 ? `-${alias}` : `--${alias}`;
 }
 
+/** Whether running the command without this argument is a usage error. */
+export function isArgumentRequired(argument: CommandArgument): boolean {
+  if (argument.directRequired !== undefined) return argument.directRequired;
+  if (argument.default !== undefined) return false;
+  return argument.type === 'positional'
+    ? argument.required !== false
+    : argument.required === true;
+}
+
 function normalizeCommandMetadata(
   metadata: CommandMetadata | undefined
 ): ResolvedCommandMetadata {
   return {
-    ...(metadata?.name ? { name: String(metadata.name) } : {}),
+    ...(metadata?.name ? { name: metadata.name } : {}),
     description: metadata?.description ?? '',
-    aliases: asStringArray(metadata?.alias),
-    examples: asStringArray(metadata?.examples),
+    aliases: stringList(metadata?.alias),
+    examples: stringList(metadata?.examples),
     hidden: metadata?.hidden === true || metadata?.deprecated !== undefined,
     ...(metadata?.commandGroup ? { commandGroup: metadata.commandGroup } : {}),
     invocations: metadata?.invocations ? [...metadata.invocations] : [],
@@ -84,22 +92,15 @@ function normalizeCommandArgument(
   name: string,
   argument: CommandArgument
 ): CommandArgumentDescriptor {
-  const aliases = asStringArray(argument.alias);
-  const values = commandArgumentValues(argument).map(String);
-  const parserRequired =
-    argument.default === undefined &&
-    (argument.type === 'positional'
-      ? argument.required !== false
-      : argument.required === true);
-  const required = argument.directRequired ?? parserRequired;
+  const aliases = stringList(argument.alias);
+  const values = [...commandArgumentValues(argument)];
 
   return {
     name,
     aliases,
-    type: argument.type ?? 'string',
+    type: argument.type,
     description: argument.description ?? '',
-    required,
-    parserRequired,
+    required: isArgumentRequired(argument),
     requiredExplicitly:
       argument.required !== undefined ||
       argument.directRequired !== undefined ||
@@ -120,47 +121,18 @@ function normalizeCommandArgument(
   };
 }
 
-async function resolveCommandMetadata(
-  command: Command
-): Promise<ResolvedCommandMetadata> {
-  const metadata = await resolveCommandValue<CommandMetadata | undefined>(
-    command.metadata ?? undefined
-  );
-  return normalizeCommandMetadata(metadata);
-}
-
-async function resolveCommandArguments(
-  command: Command
-): Promise<CommandArgumentDescriptor[]> {
-  const commandArguments = (await resolveCommandValue(
-    command.args ?? {}
-  )) as CommandArguments;
+export function describeCommand(
+  command: Command,
+  key = command.metadata?.name ?? ''
+): CommandDescriptor {
+  const metadata = normalizeCommandMetadata(command.metadata);
   // Deprecated flags are only parsed and warned about; no surface documents them.
-  return Object.entries(commandArguments)
+  const commandArguments = Object.entries(declaredArguments(command))
     .filter(([, argument]) => argument.deprecated === undefined)
     .map(([name, argument]) => normalizeCommandArgument(name, argument));
-}
-
-async function resolveSubcommands(
-  command: Command
-): Promise<CommandDescriptor[]> {
-  const subcommands = await resolveCommandValue(command.subcommands ?? {});
-  return await Promise.all(
-    Object.entries(subcommands).map(async ([key, child]) =>
-      resolveCommandDescriptor(await resolveCommandValue(child), key)
-    )
+  const subcommands = Object.entries(command.subcommands ?? {}).map(
+    ([childKey, child]) => describeCommand(child, childKey)
   );
-}
-
-export async function resolveCommandDescriptor(
-  command: Command,
-  key?: string
-): Promise<CommandDescriptor> {
-  const [metadata, commandArguments, subcommands] = await Promise.all([
-    resolveCommandMetadata(command),
-    resolveCommandArguments(command),
-    resolveSubcommands(command),
-  ]);
 
   const invocations =
     metadata.invocations.length > 0
@@ -174,10 +146,9 @@ export async function resolveCommandDescriptor(
         ];
 
   return {
-    ...(key ? { key } : {}),
+    key,
     metadata: { ...metadata, invocations },
     arguments: commandArguments,
-    soleDirectOperands: [...(command.soleDirectOperands ?? [])],
     subcommands,
   };
 }
@@ -197,11 +168,10 @@ export function validateCommandDescriptor(root: CommandDescriptor): void {
     depth: number
   ): void {
     const canonicalName = descriptor.metadata.name;
-    const name = canonicalName ?? descriptor.key ?? '<unnamed>';
-    const commandPath = [...path, name];
+    const commandPath = [...path, canonicalName ?? descriptor.key];
     const displayPath = commandPath.join(' ');
 
-    if (descriptor.key && descriptor.key !== canonicalName) {
+    if (descriptor.key !== canonicalName) {
       errors.push(
         `${displayPath}: registry key "${descriptor.key}" must match canonical name "${canonicalName ?? ''}"`
       );
@@ -221,23 +191,6 @@ export function validateCommandDescriptor(root: CommandDescriptor): void {
           `${displayPath} <${argument.name}>: positional requiredness must be explicit`
         );
       }
-    }
-    const subcommandNames = new Set(
-      descriptor.subcommands.flatMap(subcommand => [
-        ...(subcommand.metadata.name ? [subcommand.metadata.name] : []),
-        ...subcommand.metadata.aliases,
-      ])
-    );
-    const soleDirectOperands = new Set(descriptor.soleDirectOperands);
-    for (const operand of soleDirectOperands) {
-      if (!subcommandNames.has(operand)) {
-        errors.push(
-          `${displayPath}: sole direct operand "${operand}" must match a subcommand name or alias`
-        );
-      }
-    }
-    if (soleDirectOperands.size !== descriptor.soleDirectOperands.length) {
-      errors.push(`${displayPath}: sole direct operands must be unique`);
     }
     for (const subcommand of descriptor.subcommands) {
       visit(subcommand, commandPath, depth + 1);
