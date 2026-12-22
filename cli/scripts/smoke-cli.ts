@@ -1,5 +1,6 @@
 import { capture } from '@/../scripts/process.ts';
 import { smokeDataApp } from '@/../scripts/smoke-data-app.ts';
+import { smokeVisualization } from '@/../scripts/smoke-visualization.ts';
 import { VERSION } from '@/version.ts';
 
 /** Checks a built CLI, given the command that starts it, the way a user would run it. */
@@ -28,5 +29,6 @@ export async function smokeCli(
     );
   }
 
+  await smokeVisualization(command);
   await smokeDataApp(command, options);
 }
