@@ -1,23 +1,20 @@
 import { readEnv, setEnv, unsetEnv } from '@/lib/env.ts';
-import type { DisplayText, DisplayTextStyle } from '@/ui/document.ts';
+import type {
+  DisplaySpan,
+  DisplayText,
+  DisplayTextStyle,
+} from '@/ui/document.ts';
 
-export const DEFAULT_TERMINAL_WIDTH = 80;
+const DEFAULT_TERMINAL_WIDTH = 80;
 const TERMINAL_ELLIPSIS = '…';
 const ANSI_ESCAPE_CHARACTER = String.fromCharCode(27);
 const ANSI_RESET = '\u001b[0m';
-const ANSI_ESCAPE_PATTERN = new RegExp(
-  `${ANSI_ESCAPE_CHARACTER}\\[[0-9;]*m`,
-  'g'
-);
 const OSC_HYPERLINK_START = '\u001b]8;;';
 const OSC_HYPERLINK_SEPARATOR = '\u0007';
-const OSC_HYPERLINK_END = '\u001b]8;;\u0007';
-const OSC_HYPERLINK_PATTERN = new RegExp(
-  `${ANSI_ESCAPE_CHARACTER}\\]8;;[^\\u0007]*\\u0007`,
-  'g'
-);
+const OSC_HYPERLINK_END = `${OSC_HYPERLINK_START}${OSC_HYPERLINK_SEPARATOR}`;
+/** The two sequences this module writes: a style change and a hyperlink. */
 const TERMINAL_CONTROL_PATTERN = new RegExp(
-  `${ANSI_ESCAPE_CHARACTER}\\[[0-9;]*m|${ANSI_ESCAPE_CHARACTER}\\]8;;[^\\u0007]*\\u0007`,
+  `(${ANSI_ESCAPE_CHARACTER}(?:\\[[0-9;]*m|\\]8;;[^\\u0007]*\\u0007))`,
   'g'
 );
 
@@ -25,18 +22,18 @@ type TerminalStyle =
   | Exclude<DisplayTextStyle, 'heading' | 'httpMethod'>
   | 'underline';
 
-const STYLE_CODES: Record<TerminalStyle, { open: number; close: number }> = {
-  strong: { open: 1, close: 22 },
-  underline: { open: 4, close: 24 },
-  accent: { open: 96, close: 39 },
-  string: { open: 34, close: 39 },
-  boolean: { open: 35, close: 39 },
-  number: { open: 33, close: 39 },
-  muted: { open: 2, close: 22 },
-  subtle: { open: 90, close: 39 },
-  success: { open: 32, close: 39 },
-  warning: { open: 93, close: 39 },
-  error: { open: 31, close: 39 },
+const STYLE_CODES: Record<TerminalStyle, [open: number, close: number]> = {
+  strong: [1, 22],
+  underline: [4, 24],
+  accent: [96, 39],
+  string: [34, 39],
+  boolean: [35, 39],
+  number: [33, 39],
+  muted: [2, 22],
+  subtle: [90, 39],
+  success: [32, 39],
+  warning: [93, 39],
+  error: [31, 39],
 };
 
 export type TerminalColorMode = 'auto' | 'always' | 'never';
@@ -126,7 +123,7 @@ export function shouldUseTerminalColor(): boolean {
   return isInteractiveTerminal();
 }
 
-export function shouldUseTerminalHyperlinks(): boolean {
+function shouldUseTerminalHyperlinks(): boolean {
   if (!shouldUseTerminalColor()) {
     return false;
   }
@@ -244,63 +241,36 @@ export function padVisibleText(
   return `${text}${' '.repeat(paddingWidth)}`;
 }
 
-export function truncateTerminalText(text: string, maxWidth?: number): string {
-  if (maxWidth === undefined || getVisibleTextWidth(text) <= maxWidth) {
-    return text;
-  }
-  if (maxWidth <= 1) {
-    return TERMINAL_ELLIPSIS;
-  }
+export function truncateTerminalText(text: string, maxWidth: number): string {
+  if (getVisibleTextWidth(text) <= maxWidth) return text;
+  if (maxWidth <= 1) return TERMINAL_ELLIPSIS;
 
-  const targetWidth = maxWidth - TERMINAL_ELLIPSIS.length;
-  let visibleWidth = 0;
+  let availableWidth = maxWidth - TERMINAL_ELLIPSIS.length;
   let result = '';
-
-  for (let index = 0; index < text.length; index += 1) {
-    const character = text[index];
-    if (character === ANSI_ESCAPE_CHARACTER && text[index + 1] === '[') {
-      const closeIndex = text.indexOf('m', index + 2);
-      if (closeIndex === -1) {
-        break;
+  let isStyled = false;
+  let isLinked = false;
+  // Splitting on the capturing pattern puts control sequences at odd indexes.
+  for (const [index, part] of text.split(TERMINAL_CONTROL_PATTERN).entries()) {
+    if (index % 2 === 1) {
+      result += part;
+      if (part.startsWith(OSC_HYPERLINK_START)) {
+        isLinked = part !== OSC_HYPERLINK_END;
+      } else {
+        isStyled = true;
       }
-      result += text.slice(index, closeIndex + 1);
-      index = closeIndex;
       continue;
     }
-    if (character === ANSI_ESCAPE_CHARACTER && text[index + 1] === ']') {
-      const closeIndex = text.indexOf(OSC_HYPERLINK_SEPARATOR, index + 2);
-      if (closeIndex === -1) {
-        break;
-      }
-      result += text.slice(index, closeIndex + 1);
-      index = closeIndex;
-      continue;
-    }
-
-    const grapheme = graphemeSegmenter
-      .segment(text.slice(index))
-      [Symbol.iterator]()
-      .next().value?.segment;
-    if (grapheme === undefined) {
-      break;
-    }
-    const graphemeWidth = getGraphemeDisplayWidth(grapheme);
-    if (visibleWidth + graphemeWidth > targetWidth) {
-      break;
-    }
-    result += grapheme;
-    index += grapheme.length - 1;
-    visibleWidth += graphemeWidth;
+    const fitting = takeStart(part, availableWidth);
+    result += fitting;
+    if (fitting !== part) break;
+    availableWidth -= getPlainTextDisplayWidth(part);
   }
-
-  const closeOpenStyle = ANSI_ESCAPE_PATTERN.test(result) ? ANSI_RESET : '';
-  ANSI_ESCAPE_PATTERN.lastIndex = 0;
-  const closeOpenLink =
-    (result.match(OSC_HYPERLINK_PATTERN)?.length ?? 0) % 2 === 1
-      ? OSC_HYPERLINK_END
-      : '';
-
-  return result + TERMINAL_ELLIPSIS + closeOpenStyle + closeOpenLink;
+  return [
+    result,
+    TERMINAL_ELLIPSIS,
+    isStyled ? ANSI_RESET : '',
+    isLinked ? OSC_HYPERLINK_END : '',
+  ].join('');
 }
 
 /** Shortens unstyled text, keeping as much of both ends as fits. */
@@ -309,34 +279,38 @@ export function truncateTerminalTextMiddle(
   maxWidth: number
 ): string {
   if (getVisibleTextWidth(text) <= maxWidth) return text;
-  const graphemes = Array.from(
-    graphemeSegmenter.segment(text),
-    ({ segment }) => segment
-  );
   const available = Math.max(0, maxWidth - TERMINAL_ELLIPSIS.length);
-  const start = takeGraphemes(graphemes, Math.ceil(available / 2));
-  const end = takeGraphemes(graphemes.toReversed(), Math.floor(available / 2));
-  return [...start, TERMINAL_ELLIPSIS, ...end.toReversed()].join('');
+  const start = takeStart(text, Math.ceil(available / 2));
+  const end = takeEnd(text, Math.floor(available / 2));
+  return `${start}${TERMINAL_ELLIPSIS}${end}`;
 }
 
-function takeGraphemes(
-  graphemes: readonly string[],
-  maxWidth: number
-): string[] {
+function takeStart(text: string, maxWidth: number): string {
   let width = 0;
-  const end = graphemes.findIndex(grapheme => {
-    width += getGraphemeDisplayWidth(grapheme);
-    return width > maxWidth;
-  });
-  return end === -1 ? [...graphemes] : graphemes.slice(0, end);
+  for (const { segment, index } of graphemeSegmenter.segment(text)) {
+    width += getGraphemeDisplayWidth(segment);
+    if (width > maxWidth) return text.slice(0, index);
+  }
+  return text;
+}
+
+function takeEnd(text: string, maxWidth: number): string {
+  let width = 0;
+  for (const { segment, index } of [
+    ...graphemeSegmenter.segment(text),
+  ].toReversed()) {
+    width += getGraphemeDisplayWidth(segment);
+    if (width > maxWidth) return text.slice(index + segment.length);
+  }
+  return text;
 }
 
 function applyTerminalStyle(style: TerminalStyle, text: string): string {
   if (!shouldUseTerminalColor()) {
     return text;
   }
-  const code = STYLE_CODES[style];
-  return `\u001b[${code.open}m${text}\u001b[${code.close}m`;
+  const [open, close] = STYLE_CODES[style];
+  return `\u001b[${open}m${text}\u001b[${close}m`;
 }
 
 function sanitizeTerminalText(text: string): string {
@@ -359,85 +333,50 @@ function sanitizeTerminalText(text: string): string {
   return safe;
 }
 
-function safeHyperlinkTarget(href: string): string | null {
-  if (sanitizeTerminalText(href) !== href) {
-    return null;
-  }
-  try {
-    const protocol = new URL(href).protocol;
-    return protocol === 'http:' || protocol === 'https:' ? href : null;
-  } catch {
-    return null;
-  }
-}
+const HTTP_METHOD_STYLES: Partial<Record<string, TerminalStyle>> = {
+  GET: 'success',
+  POST: 'accent',
+  PATCH: 'warning',
+  PUT: 'string',
+  DELETE: 'error',
+};
 
-function renderHttpMethod(method: string): string {
-  switch (method.toUpperCase()) {
-    case 'GET':
-      return applyTerminalStyle('success', method.toUpperCase());
-    case 'POST':
-      return applyTerminalStyle('accent', method.toUpperCase());
-    case 'PATCH':
-      return applyTerminalStyle('warning', method.toUpperCase());
-    case 'PUT':
-      return applyTerminalStyle('string', method.toUpperCase());
-    case 'DELETE':
-      return applyTerminalStyle('error', method.toUpperCase());
-    default:
-      return applyTerminalStyle('subtle', method.toUpperCase());
+function applyDisplayStyle(
+  style: DisplayTextStyle | undefined,
+  text: string
+): string {
+  if (style === undefined) return text;
+  if (style === 'heading') {
+    const underlined = applyTerminalStyle('underline', text.toUpperCase());
+    return applyTerminalStyle('strong', underlined);
   }
-}
-
-function renderLink(label: string, url: string): string {
-  if (!shouldUseTerminalHyperlinks()) {
-    return label;
+  if (style === 'httpMethod') {
+    const method = text.toUpperCase();
+    return applyTerminalStyle(HTTP_METHOD_STYLES[method] ?? 'subtle', method);
   }
-  return `${OSC_HYPERLINK_START}${url}${OSC_HYPERLINK_SEPARATOR}${label}${OSC_HYPERLINK_END}`;
+  return applyTerminalStyle(style, text);
 }
-
-function renderHeading(text: string): string {
-  return applyTerminalStyle(
-    'strong',
-    applyTerminalStyle('underline', text.toUpperCase())
-  );
-}
-
-const DISPLAY_TEXT_STYLE_RENDERERS = {
-  strong: (text: string) => applyTerminalStyle('strong', text),
-  accent: (text: string) => applyTerminalStyle('accent', text),
-  string: (text: string) => applyTerminalStyle('string', text),
-  boolean: (text: string) => applyTerminalStyle('boolean', text),
-  number: (text: string) => applyTerminalStyle('number', text),
-  muted: (text: string) => applyTerminalStyle('muted', text),
-  subtle: (text: string) => applyTerminalStyle('subtle', text),
-  success: (text: string) => applyTerminalStyle('success', text),
-  warning: (text: string) => applyTerminalStyle('warning', text),
-  error: (text: string) => applyTerminalStyle('error', text),
-  heading: renderHeading,
-  httpMethod: renderHttpMethod,
-} satisfies Record<DisplayTextStyle, (text: string) => string>;
 
 export function renderDisplayText(text: DisplayText): string {
-  if (typeof text === 'string') {
-    return sanitizeTerminalText(text);
+  if (typeof text === 'string') return sanitizeTerminalText(text);
+  return text.map(renderSpan).join('');
+}
+
+function renderSpan({ text, style, href }: DisplaySpan): string {
+  const safeText = sanitizeTerminalText(text);
+  const styled = applyDisplayStyle(style, safeText);
+  if (!href) return styled;
+  if (isSafeHyperlink(href) && shouldUseTerminalHyperlinks()) {
+    return `${OSC_HYPERLINK_START}${href}${OSC_HYPERLINK_SEPARATOR}${styled}${OSC_HYPERLINK_END}`;
   }
-  return text
-    .map(item => {
-      const safeText = sanitizeTerminalText(item.text);
-      const styled = item.style
-        ? DISPLAY_TEXT_STYLE_RENDERERS[item.style](safeText)
-        : safeText;
-      if (!item.href) {
-        return styled;
-      }
-      const safeHref = safeHyperlinkTarget(item.href);
-      if (safeHref !== null && shouldUseTerminalHyperlinks()) {
-        return renderLink(styled, safeHref);
-      }
-      const visibleHref = sanitizeTerminalText(item.href);
-      return safeText === visibleHref
-        ? styled
-        : `${styled} ${applyTerminalStyle('subtle', `(${visibleHref})`)}`;
-    })
-    .join('');
+  const visibleHref = sanitizeTerminalText(href);
+  return safeText === visibleHref
+    ? styled
+    : `${styled} ${applyTerminalStyle('subtle', `(${visibleHref})`)}`;
+}
+
+function isSafeHyperlink(href: string): boolean {
+  if (sanitizeTerminalText(href) !== href) return false;
+  const protocol = URL.canParse(href) ? new URL(href).protocol : '';
+  return protocol === 'http:' || protocol === 'https:';
 }

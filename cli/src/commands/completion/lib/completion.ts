@@ -45,8 +45,11 @@ export type InstallResult = {
   startupAction: 'updated' | 'skipped' | 'not-needed';
 };
 
-type InstallTarget = { completionPath: string; rcPath?: string };
-type InstallOptions = { updateRc?: boolean };
+type InstallTarget = {
+  completionPath: string;
+  /** Lines that a startup file needs, for shells that do not load the script. */
+  startup?: { path: string; body: string };
+};
 
 const START_MARKER = '# >>> altertable completion >>>';
 const END_MARKER = '# <<< altertable completion <<<';
@@ -63,28 +66,15 @@ export function isSupportedShell(shell: string): shell is SupportedShell {
   return SUPPORTED_SHELLS.includes(shell as SupportedShell);
 }
 
-function formatSupportedShells(): string {
-  return SUPPORTED_SHELLS.join(', ');
-}
-
-function getShellName(shellPath: string): string {
-  return basename(shellPath).toLowerCase();
-}
-
-export function resolveShell(shell: unknown): SupportedShell {
-  if (typeof shell === 'string' && shell.length > 0) {
-    const explicitShell = getShellName(shell);
-    if (isSupportedShell(explicitShell)) return explicitShell;
-    throw new CliError(
-      `Unsupported shell: ${shell}. Use ${formatSupportedShells()}.`
-    );
-  }
-
-  const envShell = readEnv('SHELL');
-  const detectedShell = envShell ? getShellName(envShell) : '';
-  if (isSupportedShell(detectedShell)) return detectedShell;
+/** The requested shell, by name or path, else the one in `SHELL`. */
+export function resolveShell(requested: string | undefined): SupportedShell {
+  const shell = basename(requested ?? readEnv('SHELL') ?? '').toLowerCase();
+  if (isSupportedShell(shell)) return shell;
+  const supported = SUPPORTED_SHELLS.join(', ');
   throw new CliError(
-    `Could not detect a supported shell. Pass one of: ${formatSupportedShells()}.`
+    requested === undefined
+      ? `Could not detect a supported shell. Pass one of: ${supported}.`
+      : `Unsupported shell: ${requested}. Use ${supported}.`
   );
 }
 
@@ -94,20 +84,29 @@ function shellQuote(value: string): string {
 
 function installTarget(shell: SupportedShell): InstallTarget {
   if (shell === 'bash') {
+    const completionPath = join(
+      dataHome(),
+      'bash-completion',
+      'completions',
+      'altertable'
+    );
+    const script = shellQuote(completionPath);
     return {
-      completionPath: join(
-        dataHome(),
-        'bash-completion',
-        'completions',
-        'altertable'
-      ),
-      rcPath: join(homeDir(), '.bashrc'),
+      completionPath,
+      startup: {
+        path: join(homeDir(), '.bashrc'),
+        body: `if [ -f ${script} ]; then\n  . ${script}\nfi`,
+      },
     };
   }
   if (shell === 'zsh') {
+    const directory = join(dataHome(), 'zsh', 'site-functions');
     return {
-      completionPath: join(dataHome(), 'zsh', 'site-functions', '_altertable'),
-      rcPath: join(homeDir(), '.zshrc'),
+      completionPath: join(directory, '_altertable'),
+      startup: {
+        path: join(homeDir(), '.zshrc'),
+        body: `fpath=(${shellQuote(directory)} $fpath)\nautoload -Uz compinit\ncompinit`,
+      },
     };
   }
   return {
@@ -118,25 +117,6 @@ function installTarget(shell: SupportedShell): InstallTarget {
       'altertable.fish'
     ),
   };
-}
-
-function managedBlock(body: string): string {
-  return `${START_MARKER}\n${body.trimEnd()}\n${END_MARKER}\n`;
-}
-
-function rcBlock(
-  shell: SupportedShell,
-  target: InstallTarget
-): string | undefined {
-  if (!target.rcPath) return undefined;
-  if (shell === 'bash') {
-    return managedBlock(
-      `if [ -f ${shellQuote(target.completionPath)} ]; then\n  . ${shellQuote(target.completionPath)}\nfi`
-    );
-  }
-  return managedBlock(
-    `fpath=(${shellQuote(dirname(target.completionPath))} $fpath)\nautoload -Uz compinit\ncompinit`
-  );
 }
 
 async function readOptionalFile(path: string): Promise<string> {
@@ -150,16 +130,16 @@ async function readOptionalFile(path: string): Promise<string> {
   }
 }
 
-function upsertManagedBlock(existing: string, block: string): string {
+/** Replaces the block this CLI manages in a startup file, or appends it. */
+function upsertManagedBlock(existing: string, body: string): string {
+  const block = `${START_MARKER}\n${body}\n${END_MARKER}`;
   const start = existing.indexOf(START_MARKER);
   const end = existing.indexOf(END_MARKER);
-  if (start !== -1 && end !== -1 && end > start) {
-    const before = existing.slice(0, start).trimEnd();
-    const after = existing.slice(end + END_MARKER.length).trimStart();
-    return [before, block.trimEnd(), after].filter(Boolean).join('\n\n') + '\n';
-  }
-  const prefix = existing.trimEnd();
-  return prefix ? `${prefix}\n\n${block}` : block;
+  const isInstalled = start !== -1 && end > start;
+  const before = isInstalled ? existing.slice(0, start) : existing;
+  const after = isInstalled ? existing.slice(end + END_MARKER.length) : '';
+  const parts = [before.trimEnd(), block, after.trimStart()].filter(Boolean);
+  return `${parts.join('\n\n')}\n`;
 }
 
 export function formatCompletionScript(
@@ -247,32 +227,25 @@ async function replaceCompletion(
 export async function installCompletion(
   shell: SupportedShell,
   script: string,
-  options: InstallOptions = {}
+  { updateRc }: { updateRc: boolean }
 ): Promise<InstallResult> {
-  const target = installTarget(shell);
-  await mkdir(dirname(target.completionPath), { recursive: true });
-  await writeFile(target.completionPath, installedScript(script), 'utf8');
-
-  const block = options.updateRc === false ? undefined : rcBlock(shell, target);
-  if (block && target.rcPath) {
-    await mkdir(dirname(target.rcPath), { recursive: true });
-    const existing = await readOptionalFile(target.rcPath);
-    await writeFile(target.rcPath, upsertManagedBlock(existing, block), 'utf8');
-    return {
-      shell,
-      completionPath: target.completionPath,
-      rcPath: target.rcPath,
-      rcUpdated: true,
-      startupAction: 'updated',
-    };
+  const { completionPath, startup } = installTarget(shell);
+  await mkdir(dirname(completionPath), { recursive: true });
+  await writeFile(completionPath, installedScript(script), 'utf8');
+  if (startup && updateRc) {
+    const existing = await readOptionalFile(startup.path);
+    await writeFile(
+      startup.path,
+      upsertManagedBlock(existing, startup.body),
+      'utf8'
+    );
   }
-
   return {
     shell,
-    completionPath: target.completionPath,
-    rcPath: target.rcPath,
-    rcUpdated: false,
-    startupAction: target.rcPath ? 'skipped' : 'not-needed',
+    completionPath,
+    rcPath: startup?.path,
+    rcUpdated: startup !== undefined && updateRc,
+    startupAction: !startup ? 'not-needed' : updateRc ? 'updated' : 'skipped',
   };
 }
 

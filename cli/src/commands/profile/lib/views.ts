@@ -105,7 +105,7 @@ function profileInspectNextSteps(
 
 export function buildProfileInspectResultView(
   profile: ProfileInspect,
-  interactive = true
+  interactive: boolean
 ): DisplayDocument {
   const nextSteps = profileInspectNextSteps(profile, interactive);
   return document(

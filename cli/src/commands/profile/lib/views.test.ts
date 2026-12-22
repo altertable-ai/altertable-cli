@@ -82,7 +82,7 @@ describe('profile views', () => {
     'adds actionable next steps to %s profile inspection',
     status => {
       const incompleteProfile = { ...profile, status };
-      const view = buildProfileInspectResultView(incompleteProfile);
+      const view = buildProfileInspectResultView(incompleteProfile, true);
 
       expect(view.sections.at(-1)?.blocks).toEqual([
         {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
+import { parseServiceAccountScope } from '@/commands/login/lib/service-account.ts';
 import { ConfigurationError } from '@/lib/errors.ts';
-import { parseServiceAccountScope } from '@/lib/service-account-provision.ts';
 
 describe('parseServiceAccountScope', () => {
   test('parses a bare mode as a blanket scope', () => {

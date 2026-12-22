@@ -73,7 +73,7 @@ function resolvePromptResult(result: string | symbol): string {
 async function readInteractiveLine(prompt: string): Promise<string> {
   if (!input.isTTY) {
     writePromptLine(prompt);
-    return (await readStdinLine()).trim();
+    return await readStdinLine();
   }
   ensurePromptColorAlignment();
   return resolvePromptResult(
@@ -84,7 +84,7 @@ async function readInteractiveLine(prompt: string): Promise<string> {
 async function readHiddenPassword(prompt: string): Promise<string> {
   if (!input.isTTY) {
     writePromptLine(prompt);
-    return (await readStdinLine()).trim();
+    return await readStdinLine();
   }
   ensurePromptColorAlignment();
   return resolvePromptResult(
@@ -126,7 +126,7 @@ async function readConfirm(
   defaultYes = true
 ): Promise<boolean> {
   if (!input.isTTY) {
-    const answer = (await readStdinLine()).trim().toLowerCase();
+    const answer = (await readStdinLine()).toLowerCase();
     return answer === '' ? defaultYes : answer === 'y' || answer === 'yes';
   }
 
