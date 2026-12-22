@@ -1,11 +1,9 @@
 import { spawnSync } from 'node:child_process';
 
-import { getQueryDefaultPager } from '@/lib/config.ts';
+import { getQueryDefaultPager, type PagerMode } from '@/lib/config.ts';
 import { copyProcessEnv } from '@/lib/env.ts';
 import type { OutputSink } from '@/lib/runtime.ts';
 import { getVisibleTextWidth } from '@/ui/terminal/styles.ts';
-
-export type PagerMode = 'auto' | 'always' | 'never';
 
 export type PagerOptions = {
   mode: PagerMode;

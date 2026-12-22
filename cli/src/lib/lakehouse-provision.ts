@@ -6,16 +6,12 @@ import {
   optionalAuth,
   requireManagementEnv,
 } from '@/lib/auth.ts';
-import {
-  configGet,
-  configSet,
-  resolveManagementApiBase,
-} from '@/lib/config.ts';
+import { resolveManagementApiBase } from '@/lib/config.ts';
 import { ConfigurationError } from '@/lib/errors.ts';
 import type { ExecutionContext } from '@/lib/execution-context.ts';
 import { sendManagementRequest } from '@/lib/management/request.ts';
 import { ensureFreshAccessToken } from '@/lib/oauth-profile.ts';
-import { isFromEnvProfile } from '@/lib/profile-store.ts';
+import { isFromEnvProfile, configGet, configSet } from '@/lib/profile-store.ts';
 import { secretSet } from '@/lib/secrets.ts';
 import { singleFlight } from '@/lib/single-flight.ts';
 import { span } from '@/ui/document.ts';

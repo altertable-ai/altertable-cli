@@ -4,14 +4,7 @@ import {
   formatConfigureVerifyRemediation,
 } from '@/lib/profile-status.ts';
 import { isFromEnvProfile } from '@/lib/profile-store.ts';
-import {
-  parseProfileExpiry,
-  type ConfigureLakehouseCredential,
-  type ConfigureManagementCredential,
-  type ConfigureShowData,
-  type ProfileInspect,
-  type ProfileSummary,
-} from '@/lib/profile/model.ts';
+import type { ProfileInspect, ProfileSummary } from '@/lib/profile/model.ts';
 import {
   document,
   rows,
@@ -24,8 +17,7 @@ import {
   type DisplayText,
 } from '@/ui/document.ts';
 import type { SelectOption } from '@/ui/prompts.ts';
-import type { ShellExportView } from '@/ui/shell/model.ts';
-import { TERMINAL_INDENT } from '@/ui/terminal/spacing.ts';
+import { TERMINAL_INDENT } from '@/ui/renderers/terminal.ts';
 
 const ACTIVE_PROFILE_MARK = '✓';
 const INACTIVE_PROFILE_MARK = ' ';
@@ -90,9 +82,9 @@ export function buildProfileInspectView(
   return document(section(rows(profileInspectRows(profile))));
 }
 
-export function profileInspectNextSteps(
+function profileInspectNextSteps(
   profile: ProfileInspect,
-  interactive = true
+  interactive: boolean
 ): string[] {
   if (profile.status === 'configured') return [];
   if (interactive) return ['Run: altertable profile configure'];
@@ -108,9 +100,7 @@ export function profileInspectNextSteps(
       `Run: printf '%s' "$PASSWORD" | altertable profile configure --user <username> --password-stdin`
     );
   }
-  return nextSteps.length > 0
-    ? nextSteps
-    : ['Run: altertable profile configure'];
+  return nextSteps;
 }
 
 export function buildProfileInspectResultView(
@@ -177,11 +167,11 @@ export function buildProfileListView(
           },
           {
             header: 'MGMT',
-            cell: profile => [span(profile.management_auth ?? '', 'string')],
+            cell: profile => [span(profile.management_auth, 'string')],
           },
           {
             header: 'LAKEHOUSE',
-            cell: profile => [span(profile.lakehouse_auth ?? '', 'string')],
+            cell: profile => [span(profile.lakehouse_auth, 'string')],
           },
           {
             header: 'OAUTH EXPIRES',
@@ -189,7 +179,7 @@ export function buildProfileListView(
           },
           {
             header: 'STATUS',
-            cell: profile => [span(profile.status ?? '', 'accent')],
+            cell: profile => [span(profile.status, 'accent')],
           },
           {
             header: 'DATA PLANE',
@@ -208,23 +198,12 @@ export function profileSwitchOption(profile: ProfileSummary): SelectOption {
     profile.organization && `org: ${profile.organization}`,
     profile.management_env && `env: ${profile.management_env}`,
     profile.principal && `principal: ${profile.principal}`,
-    profile.management_auth && `management: ${profile.management_auth}`,
-    profile.lakehouse_auth && `lakehouse: ${profile.lakehouse_auth}`,
-  ].filter((detail): detail is string => Boolean(detail));
+    `management: ${profile.management_auth}`,
+    `lakehouse: ${profile.lakehouse_auth}`,
+  ].filter(Boolean);
   return {
     value: profile.name,
-    label:
-      details.length > 0
-        ? `${profile.name} (${details.join(', ')})`
-        : profile.name,
-  };
-}
-
-export function buildProfileShellExportView(
-  profileName: string
-): ShellExportView {
-  return {
-    env: { ALTERTABLE_PROFILE: profileName },
+    label: `${profile.name} (${details.join(', ')})`,
   };
 }
 
@@ -287,133 +266,4 @@ export function profileStatusToJson(
       errors: result.verification.errors,
     },
   };
-}
-
-function organizationDisplay(
-  organization: ConfigureShowData['organization']
-): string {
-  const organizationSlug = organization.slug;
-  const organizationName = organization.name;
-  return organizationName && organizationSlug
-    ? `${organizationName} (${organizationSlug})`
-    : (organizationName ?? organizationSlug ?? '');
-}
-
-function managementCredentialRows(
-  credential: ConfigureManagementCredential,
-  organization: ConfigureShowData['organization']
-): DisplayRow[] {
-  if (!credential.configured) {
-    return [];
-  }
-  if (credential.source === 'environment') {
-    return [
-      { label: 'Authentication:', value: 'management API key (environment)' },
-      { label: 'source:', value: 'ALTERTABLE_API_KEY', level: 1 },
-      {
-        label: 'environment:',
-        value: credential.environment ?? 'unset',
-        level: 1,
-      },
-    ];
-  }
-  if (credential.mechanism === 'management_oauth') {
-    const rows: DisplayRow[] = [
-      { label: 'Authentication:', value: 'browser login (OAuth)' },
-      {
-        label: 'Environment:',
-        value: credential.environment ?? 'none',
-        level: 1,
-      },
-    ];
-    const displayOrganization = organizationDisplay(organization);
-    if (displayOrganization) {
-      rows.push({
-        label: 'Organization:',
-        value: displayOrganization,
-        level: 1,
-      });
-    }
-    const expires = parseProfileExpiry(credential.expires)?.toLocaleString();
-    if (expires) {
-      rows.push({ label: 'Expires:', value: expires, level: 1 });
-    }
-    return rows;
-  }
-  return [
-    { label: 'Authentication:', value: 'management API key' },
-    { label: 'environment:', value: credential.environment ?? '', level: 1 },
-    { label: 'api key:', value: credential.api_key ?? 'set', level: 1 },
-  ];
-}
-
-function lakehouseCredentialRows(
-  credential: ConfigureLakehouseCredential
-): DisplayRow[] {
-  if (!credential.configured) {
-    return [];
-  }
-  if (credential.mechanism === 'lakehouse_basic_token') {
-    const rows: DisplayRow[] = [
-      {
-        label: 'Authentication:',
-        value:
-          credential.source === 'environment'
-            ? 'lakehouse Basic token (environment)'
-            : 'lakehouse Basic token',
-      },
-    ];
-    if (credential.source === 'environment') {
-      rows.push({
-        label: 'source:',
-        value: 'ALTERTABLE_BASIC_AUTH_TOKEN',
-        level: 1,
-      });
-    } else {
-      rows.push({
-        label: 'basic token:',
-        value: credential.basic_token ?? 'set',
-        level: 1,
-      });
-      const expires = parseProfileExpiry(credential.expires)?.toLocaleString();
-      if (expires) {
-        rows.push({ label: 'expires:', value: expires, level: 1 });
-      }
-    }
-    return rows;
-  }
-  return [
-    {
-      label: 'Authentication:',
-      value:
-        credential.source === 'environment'
-          ? 'lakehouse username/password (environment)'
-          : 'lakehouse username/password',
-    },
-    { label: 'user:', value: credential.user ?? '', level: 1 },
-    {
-      label: credential.source === 'environment' ? 'source:' : 'password:',
-      value:
-        credential.source === 'environment'
-          ? 'ALTERTABLE_LAKEHOUSE_USERNAME/PASSWORD'
-          : (credential.password ?? 'set'),
-      level: 1,
-    },
-  ];
-}
-
-export function configureAuthenticationRows(
-  data: ConfigureShowData,
-  planes: readonly ConfigureAuthPlane[] | undefined
-): DisplayRow[] {
-  const includePlane = (plane: ConfigureAuthPlane): boolean =>
-    planes === undefined || planes.includes(plane);
-  return [
-    ...(includePlane('management')
-      ? managementCredentialRows(data.credentials.management, data.organization)
-      : []),
-    ...(includePlane('lakehouse')
-      ? lakehouseCredentialRows(data.credentials.lakehouse)
-      : []),
-  ];
 }

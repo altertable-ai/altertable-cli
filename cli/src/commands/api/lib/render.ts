@@ -6,9 +6,7 @@ import {
   buildApiOperationDetailsView,
   buildApiRoutesView,
 } from '@/commands/api/lib/views.ts';
-import { renderDocument, renderDocumentText } from '@/ui/renderers/terminal.ts';
-
-const API_DETAILS_LABEL_WIDTH = 12;
+import { renderDocumentText } from '@/ui/renderers/terminal.ts';
 
 type ApiRoutesRenderOptions = {
   terminalWidth?: number;
@@ -17,9 +15,7 @@ type ApiRoutesRenderOptions = {
 export function formatApiOperationDetails(
   operation: ApiOperationDetails
 ): string {
-  return renderDocument(buildApiOperationDetailsView(operation), {
-    labelWidth: API_DETAILS_LABEL_WIDTH,
-  }).join('\n');
+  return renderDocumentText(buildApiOperationDetailsView(operation));
 }
 
 export function formatApiRoutes(

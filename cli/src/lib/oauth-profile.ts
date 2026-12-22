@@ -1,7 +1,7 @@
-import { configGet, configSet, resolveOAuthBase } from '@/lib/config.ts';
-import { readEnv } from '@/lib/env.ts';
+import { resolveOAuthBase } from '@/lib/config.ts';
 import { ConfigurationError, HttpError } from '@/lib/errors.ts';
 import { refreshAccessToken, type TokenResponse } from '@/lib/oauth-flow.ts';
+import { configGet, configSet } from '@/lib/profile-store.ts';
 import { secretDelete, secretGet, secretSet } from '@/lib/secrets.ts';
 import { singleFlight } from '@/lib/single-flight.ts';
 
@@ -38,9 +38,6 @@ export const ensureFreshAccessToken = singleFlight(
 );
 
 async function refreshExpiringToken(profileName: string): Promise<void> {
-  if (readEnv('ALTERTABLE_API_KEY')) {
-    return; // env API key takes precedence; don't refresh or clear the OAuth session
-  }
   const expiryRaw = configGet(OAUTH_EXPIRY_KEY, profileName);
   if (!expiryRaw) {
     return; // not logged in via OAuth

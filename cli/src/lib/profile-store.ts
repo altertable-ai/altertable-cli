@@ -2,8 +2,15 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { configDir, configFile, kvGet, kvSet } from '@/lib/config-files.ts';
-import { configuredEnvConfig, readEnv } from '@/lib/env.ts';
+import {
+  configDir,
+  configFile,
+  kvGet,
+  kvRead,
+  kvSet,
+  kvUnset,
+} from '@/lib/config-files.ts';
+import { configuredEnvConfig, describeEnvConfig, readEnv } from '@/lib/env.ts';
 import { ConfigurationError } from '@/lib/errors.ts';
 
 export const DEFAULT_PROFILE_NAME = 'default';
@@ -15,8 +22,6 @@ const PROFILE_ID_PATTERN =
 // environment variables rather than a stored profile. Never a real directory.
 export const FROM_ENV_PSEUDOPROFILE_NAME = '_from_env';
 
-const RESERVED_PROFILE_NAMES = new Set<string>([FROM_ENV_PSEUDOPROFILE_NAME]);
-
 export function isFromEnvProfile(name: string): boolean {
   return name === FROM_ENV_PSEUDOPROFILE_NAME;
 }
@@ -27,18 +32,26 @@ export function isFromEnvProfile(name: string): boolean {
 // value leaks in. Operational vars (ALTERTABLE_PROFILE, ALTERTABLE_CONFIG_HOME,
 // secret backend, OAuth, mock/log) are deliberately excluded.
 export function envConfigMode(): boolean {
-  return Boolean(
-    readEnv('ALTERTABLE_API_KEY') ||
-    readEnv('ALTERTABLE_BASIC_AUTH_TOKEN') ||
-    (readEnv('ALTERTABLE_LAKEHOUSE_USERNAME') &&
-      readEnv('ALTERTABLE_LAKEHOUSE_PASSWORD')) ||
-    readEnv('ALTERTABLE_ENV') ||
-    readEnv('ALTERTABLE_API_BASE') ||
-    readEnv('ALTERTABLE_MANAGEMENT_API_BASE')
+  return configuredEnvConfig().length > 0;
+}
+
+/**
+ * Guard for commands that mutate stored-profile state (login, switching,
+ * create/delete/rename, configure). While environment variables configure the
+ * CLI there is no stored profile to act on, and they would override any change.
+ */
+export function assertNoEnvConfigMode(): void {
+  if (!envConfigMode()) return;
+  throw new ConfigurationError(
+    [
+      "Profile management commands aren't available when configuring through environment variables.",
+      '',
+      describeEnvConfig(),
+    ].join('\n')
   );
 }
 
-export const PROFILE_CONFIG_KEYS = [
+const PROFILE_CONFIG_KEYS = [
   'user',
   'api_key_env',
   'api_base',
@@ -76,7 +89,7 @@ export function assertSafeProfileName(name: string): void {
       `Invalid profile name: ${name}. Use only letters, digits, dots, underscores, and hyphens.`
     );
   }
-  if (RESERVED_PROFILE_NAMES.has(name)) {
+  if (isFromEnvProfile(name)) {
     throw new ConfigurationError(`Profile name is reserved: ${name}`);
   }
 }
@@ -98,21 +111,23 @@ export function profileExists(name: string): boolean {
   return existsSync(profileDir(name));
 }
 
-export function getProfileId(name: string): string | undefined {
-  if (isFromEnvProfile(name) || !profileExists(name)) {
-    return undefined;
+export function assertProfileExists(name: string): void {
+  assertSafeProfileName(name);
+  if (!profileExists(name)) {
+    throw new ConfigurationError(`Profile not found: ${name}`);
   }
+}
+
+export function getProfileId(name: string): string | undefined {
+  if (!profileExists(name)) return undefined;
   const id = kvGet(profileConfigFile(name), PROFILE_ID_KEY);
   return PROFILE_ID_PATTERN.test(id) ? id : undefined;
 }
 
 export function ensureProfileId(name: string): string {
-  assertSafeProfileName(name);
   mkdirSync(profileDir(name), { recursive: true });
   const existingId = getProfileId(name);
-  if (existingId) {
-    return existingId;
-  }
+  if (existingId) return existingId;
   const id = randomUUID();
   kvSet(profileConfigFile(name), PROFILE_ID_KEY, id);
   return id;
@@ -120,7 +135,6 @@ export function ensureProfileId(name: string): string {
 
 export function ensureProfilesLayout(): void {
   if (!existsSync(profilesDir())) {
-    mkdirSync(profileDir(DEFAULT_PROFILE_NAME), { recursive: true });
     ensureProfileId(DEFAULT_PROFILE_NAME);
   }
   if (kvGet(configFile(), 'active_profile').length === 0) {
@@ -129,23 +143,14 @@ export function ensureProfilesLayout(): void {
 }
 
 export function getActiveProfileName(): string {
-  if (envConfigMode()) {
-    return FROM_ENV_PSEUDOPROFILE_NAME;
-  }
-  ensureProfilesLayout();
+  if (envConfigMode()) return FROM_ENV_PSEUDOPROFILE_NAME;
   const active = kvGet(configFile(), 'active_profile');
-  if (active.length > 0 && profileExists(active)) {
-    return active;
-  }
-  return DEFAULT_PROFILE_NAME;
+  return active && profileExists(active) ? active : DEFAULT_PROFILE_NAME;
 }
 
 export function setActiveProfile(name: string): void {
-  assertSafeProfileName(name);
   ensureProfilesLayout();
-  if (!profileExists(name)) {
-    throw new ConfigurationError(`Profile not found: ${name}`);
-  }
+  assertProfileExists(name);
   kvSet(configFile(), 'active_profile', name);
 }
 
@@ -156,9 +161,7 @@ export function resolveWorkingProfile(override?: string): string {
 
   ensureProfilesLayout();
   if (selected === undefined) return getActiveProfileName();
-  if (!profileExists(selected)) {
-    throw new ConfigurationError(`Profile not found: ${selected}`);
-  }
+  assertProfileExists(selected);
   return selected;
 }
 
@@ -167,9 +170,8 @@ export function resolveProfileReference(override?: string): string {
   const selected = selectedProfile(override);
   if (selected === FROM_ENV_PSEUDOPROFILE_NAME) return selected;
   if (selected !== undefined) {
-    if (selected !== DEFAULT_PROFILE_NAME && !profileExists(selected)) {
-      throw new ConfigurationError(`Profile not found: ${selected}`);
-    }
+    // The default profile is only created by the first command that writes.
+    if (selected !== DEFAULT_PROFILE_NAME) assertProfileExists(selected);
     return selected;
   }
 
@@ -200,15 +202,11 @@ function profileSelectionInEnvModeError(
   override: string | undefined
 ): ConfigurationError {
   const selector = override ? '--profile' : 'ALTERTABLE_PROFILE';
-  const lines = configuredEnvConfig().map(
-    ({ name, display }) => `  ${name.padEnd(32)} ${display}`
-  );
   return new ConfigurationError(
     [
       `Cannot select profile "${explicit}" through ${selector}: environment configuration is active, so stored profiles are ignored.`,
       '',
-      'Currently configured:',
-      ...lines,
+      describeEnvConfig(),
       '',
       'Unset these variables to use stored profiles, or drop the profile selection.',
     ].join('\n')
@@ -217,9 +215,6 @@ function profileSelectionInEnvModeError(
 
 export function listProfileNames(): string[] {
   ensureProfilesLayout();
-  if (!existsSync(profilesDir())) {
-    return [];
-  }
   return readdirSync(profilesDir(), { withFileTypes: true })
     .filter(entry => entry.isDirectory())
     .map(entry => entry.name)
@@ -228,18 +223,12 @@ export function listProfileNames(): string[] {
 
 export function ensureProfileExists(name: string): void {
   // The env pseudo-profile is never materialized on disk.
-  if (isFromEnvProfile(name)) {
-    return;
-  }
-  assertSafeProfileName(name);
+  if (isFromEnvProfile(name)) return;
   ensureProfilesLayout();
-  if (!profileExists(name)) {
-    mkdirSync(profileDir(name), { recursive: true });
-  }
   ensureProfileId(name);
 }
 
-export function configGet(key: string, profileName: string): string {
+export function configGet(key: ProfileConfigKey, profileName: string): string {
   // Env config never reads stored values — the whole point of the isolation.
   if (isFromEnvProfile(profileName)) {
     return '';
@@ -247,8 +236,9 @@ export function configGet(key: string, profileName: string): string {
   return kvGet(profileConfigFile(profileName), key);
 }
 
+/** Saves a value; an empty one removes the key. */
 export function configSet(
-  key: string,
+  key: ProfileConfigKey,
   value: string,
   profileName: string
 ): void {
@@ -258,22 +248,19 @@ export function configSet(
   if (isFromEnvProfile(profileName)) {
     return;
   }
-  assertSafeProfileName(profileName);
-  mkdirSync(profileDir(profileName), { recursive: true });
-  kvSet(profileConfigFile(profileName), key, value);
+  const filePath = profileConfigFile(profileName);
+  if (value) kvSet(filePath, key, value);
+  else kvUnset(filePath, key);
 }
 
-export function readProfileConfigRecord(
-  name: string
-): Record<ProfileConfigKey, string | undefined> {
-  const config = Object.fromEntries(
-    PROFILE_CONFIG_KEYS.map(key => [key, undefined])
-  ) as Record<ProfileConfigKey, string | undefined>;
-  if (isFromEnvProfile(name)) {
-    return config;
-  }
-  for (const key of PROFILE_CONFIG_KEYS) {
-    config[key] = kvGet(profileConfigFile(name), key) || undefined;
-  }
-  return config;
+export type ProfileConfig = Partial<Record<ProfileConfigKey, string>>;
+
+export function readProfileConfig(name: string): ProfileConfig {
+  const stored = kvRead(profileConfigFile(name));
+  return Object.fromEntries(
+    PROFILE_CONFIG_KEYS.flatMap(key => {
+      const value = stored.get(key);
+      return value ? [[key, value]] : [];
+    })
+  );
 }

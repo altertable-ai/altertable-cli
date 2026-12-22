@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { getManagementAuthHeader } from '@/lib/auth.ts';
-import { configGet, configSet, resolveOAuthBase } from '@/lib/config.ts';
+import { resolveOAuthBase } from '@/lib/config.ts';
 import { ConfigurationError, HttpError, NetworkError } from '@/lib/errors.ts';
 import { createExecutionContext } from '@/lib/execution-context.ts';
 import { sendHttp } from '@/lib/http-request.ts';
@@ -13,6 +13,7 @@ import {
   ensureFreshAccessToken,
   storeOAuthTokens,
 } from '@/lib/oauth-profile.ts';
+import { configGet, configSet } from '@/lib/profile-store.ts';
 import { createCliRuntime, setCliContext } from '@/lib/runtime.ts';
 import { secretGet, secretSet } from '@/lib/secrets.ts';
 import { runWithCliRuntime } from '@/test-utils/runtime.ts';
@@ -45,7 +46,6 @@ afterEach(() => {
   // Individual tests may set this to exercise endpoint overrides; always clean up
   // so it can't leak into later tests and trip env-config isolation.
   delete process.env.ALTERTABLE_MANAGEMENT_API_BASE;
-  delete process.env.ALTERTABLE_API_KEY;
 });
 
 describe('exchangeCode', () => {
@@ -86,17 +86,6 @@ describe('ensureFreshAccessToken', () => {
     );
     await ensureFreshAccessToken(profileName);
     expect(storedAccessToken()).toBe('acc'); // unchanged — no refresh
-  });
-
-  test('no-op when ALTERTABLE_API_KEY is set (env key short-circuits refresh)', async () => {
-    // Expired OAuth session, but no /oauth/token mock — a refresh attempt would throw.
-    secretSet('oauth/refresh-token', 'ref', profileName);
-    configSet('oauth_expiry', String(Date.now() - 1000), profileName);
-    const tokenBefore = storedAccessToken();
-
-    process.env.ALTERTABLE_API_KEY = 'atm_env';
-    await ensureFreshAccessToken(profileName);
-    expect(storedAccessToken()).toBe(tokenBefore); // tokens must not be cleared
   });
 
   test('refreshes and persists when expired', async () => {

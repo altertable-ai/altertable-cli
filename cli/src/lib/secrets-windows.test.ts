@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { credentialsFile, kvGet, kvSet } from '@/lib/config.ts';
+import { credentialsFile, kvGet, kvSet } from '@/lib/config-files.ts';
 import { ensureProfileId, getProfileId } from '@/lib/profile-store.ts';
 import { createSecretStore } from '@/lib/secrets.ts';
 
@@ -155,7 +155,7 @@ test('Windows migrates existing file secrets only after native storage succeeds'
   );
 
   failures.clear();
-  store.migrateProfileSecrets('default', ['api-key']);
+  store.migrateProfileSecrets('default');
   expect(values.get(stableAccount('api-key', 'default'))).toBe(
     'atm_legacy_test'
   );

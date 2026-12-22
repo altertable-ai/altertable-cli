@@ -9,9 +9,9 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { configGet, configSet } from '@/lib/config.ts';
 import { createExecutionContext } from '@/lib/execution-context.ts';
 import { sendHttp } from '@/lib/http-request.ts';
+import { configGet, configSet } from '@/lib/profile-store.ts';
 import { getCliRuntime, setCliContext } from '@/lib/runtime.ts';
 import { secretGet, secretSet } from '@/lib/secrets.ts';
 import { USER_AGENT } from '@/version.ts';

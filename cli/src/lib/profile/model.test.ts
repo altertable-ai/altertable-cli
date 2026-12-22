@@ -9,9 +9,9 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { credentialsFile, kvGet, kvSet } from '@/lib/config.ts';
+import { credentialsFile, kvGet, kvSet } from '@/lib/config-files.ts';
 import { ConfigurationError } from '@/lib/errors.ts';
-import { configureRunSet } from '@/lib/profile-configure-core.ts';
+import { configureProfile } from '@/lib/profile-configure.ts';
 import {
   getActiveProfileName,
   getProfileId,
@@ -25,7 +25,6 @@ import {
   createEmptyProfile,
   deleteProfile,
   deriveProfileName,
-  deriveServiceAccountProfileName,
   inspectProfile,
   listProfiles,
   renameProfile,
@@ -61,40 +60,40 @@ describe('profile model', () => {
   });
 
   test('derives service account profile names from org, environment, and slug', () => {
-    expect(
-      deriveServiceAccountProfileName('Altertable', 'production', 'my-service')
-    ).toBe('altertable_production_my-service');
+    expect(deriveProfileName('Altertable', 'production', 'my-service')).toBe(
+      'altertable_production_my-service'
+    );
   });
 
   test('rejects service account profile names with an unusable part', () => {
-    expect(() =>
-      deriveServiceAccountProfileName('altertable', 'production', '')
-    ).toThrow(ConfigurationError);
-    expect(() =>
-      deriveServiceAccountProfileName('altertable', 'production', '---')
-    ).toThrow(ConfigurationError);
-    expect(() =>
-      deriveServiceAccountProfileName('', 'production', 'my-service')
-    ).toThrow(ConfigurationError);
+    expect(() => deriveProfileName('altertable', 'production', '')).toThrow(
+      ConfigurationError
+    );
+    expect(() => deriveProfileName('altertable', 'production', '---')).toThrow(
+      ConfigurationError
+    );
+    expect(() => deriveProfileName('', 'production', 'my-service')).toThrow(
+      ConfigurationError
+    );
   });
 
   test('normalizes a server-supplied slug instead of letting it escape the profiles directory', () => {
-    expect(
-      deriveServiceAccountProfileName('altertable', 'production', '../../etc')
-    ).toBe('altertable_production_etc');
+    expect(deriveProfileName('altertable', 'production', '../../etc')).toBe(
+      'altertable_production_etc'
+    );
   });
 
   test('creates and updates profile metadata without credentials', () => {
     createEmptyProfile('brightfold_prod');
-    const profile = updateProfile('brightfold_prod', {
-      organizationSlug: 'brightfold',
-      organizationName: 'Brightfold Inc',
-      environment: 'production',
-      dataPlane: 'https://api.example.com',
-      controlPlane: 'https://app.example.com',
+    updateProfile('brightfold_prod', {
+      organization_slug: 'brightfold',
+      organization_name: 'Brightfold Inc',
+      api_key_env: 'production',
+      api_base: 'https://api.example.com',
+      management_api_base: 'https://app.example.com',
     });
 
-    expect(profile).toMatchObject({
+    expect(inspectProfile('brightfold_prod')).toMatchObject({
       name: 'brightfold_prod',
       status: 'partial',
       organization: { slug: 'brightfold', name: 'Brightfold Inc' },
@@ -107,12 +106,12 @@ describe('profile model', () => {
   });
 
   test('inspects profile-scoped credentials and expiry metadata', async () => {
-    await configureRunSet({
+    await configureProfile({
       profile: 'brightfold_prod',
       apiKey: 'atm_prod',
       env: 'production',
     });
-    await configureRunSet({
+    await configureProfile({
       profile: 'brightfold_prod',
       user: 'brightfold_prod',
       password: 'secret',
@@ -128,8 +127,8 @@ describe('profile model', () => {
   });
 
   test('lists profiles with the active profile marked', async () => {
-    await configureRunSet({ apiKey: 'atm_a', env: 'prod' });
-    await configureRunSet({
+    await configureProfile({ apiKey: 'atm_a', env: 'prod' });
+    await configureProfile({
       profile: 'staging',
       apiKey: 'atm_b',
       env: 'staging',
@@ -146,8 +145,8 @@ describe('profile model', () => {
   });
 
   test('refuses to delete the active profile but deletes an inactive profile', async () => {
-    await configureRunSet({ apiKey: 'atm_a', env: 'prod' });
-    await configureRunSet({
+    await configureProfile({ apiKey: 'atm_a', env: 'prod' });
+    await configureProfile({
       profile: 'staging',
       apiKey: 'atm_b',
       env: 'staging',
@@ -207,8 +206,8 @@ describe('profile model', () => {
   test('restores profile config and secrets when directory deletion fails', () => {
     createEmptyProfile('staging');
     updateProfile('staging', {
-      organizationSlug: 'brightfold',
-      environment: 'staging',
+      organization_slug: 'brightfold',
+      api_key_env: 'staging',
     });
     const originalConfig = readFileSync(profileConfigFile('staging'));
     const keychain = createFakeKeychain();
@@ -293,7 +292,7 @@ describe('profile model', () => {
   });
 
   test('renames profile config, active selection, and secrets', async () => {
-    await configureRunSet({
+    await configureProfile({
       profile: 'staging',
       apiKey: 'atm_staging',
       env: 'staging',

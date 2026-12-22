@@ -1,315 +1,224 @@
-import { defineArguments, type ParsedCommandArguments } from '@/lib/command.ts';
-import { ConfigurationError, CliError } from '@/lib/errors.ts';
+import { readFileSync } from 'node:fs';
+
+import { writeCommandOutput } from '@/lib/command-output.ts';
+import { CliError } from '@/lib/errors.ts';
+import { clearOAuthTokens } from '@/lib/oauth-profile.ts';
 import {
-  configureRunSet,
-  withConfigureProfileContext,
-  type ConfigureOptions,
-} from '@/lib/profile-configure-core.ts';
+  configSet,
+  ensureProfileExists,
+  resolveWorkingProfile,
+} from '@/lib/profile-store.ts';
+import { touchProfile } from '@/lib/profile/model.ts';
 import {
-  collectLakehouseCredentials,
-  collectManagementCredentials,
-  planesForConfigureScope,
-  promptConfigureScope,
-  type ConfigureWizardOptions,
-  type ConfigureWizardScope,
-} from '@/lib/profile-configure-interactive.ts';
-import type { ConfigureAuthPlane } from '@/lib/profile-status.ts';
-import { resolveWorkingProfile } from '@/lib/profile-store.ts';
-import { deriveProfileName } from '@/lib/profile/model.ts';
-import { formatConfigureSessionSummary } from '@/lib/profile/render.ts';
-import {
-  type OutputSink,
   getCliContext,
   getOutputSink,
-  isJsonOutput,
+  type OutputSink,
 } from '@/lib/runtime.ts';
-import {
-  document,
-  section,
-  span,
-  text,
-  type DisplayText,
-} from '@/ui/document.ts';
-import { defaultPrompts, PromptCancelled } from '@/ui/prompts.ts';
-import { renderDocumentText } from '@/ui/renderers/terminal.ts';
-import {
-  getTerminalWidth,
-  getVisibleTextWidth,
-  renderDisplayText,
-} from '@/ui/terminal/styles.ts';
+import { secretDelete, secretSet } from '@/lib/secrets.ts';
+import { assertAllowedApiBase } from '@/lib/url-policy.ts';
+import { writeCliWarning } from '@/lib/warnings.ts';
+import { span } from '@/ui/document.ts';
+import { renderDisplayText } from '@/ui/terminal/styles.ts';
 
-const DEFAULT_SCOPE: ConfigureWizardScope = 'both';
-const AUTO_PROFILE_NAME = 'auto';
+export type ConfigureOptions = {
+  profile?: string;
+  user?: string;
+  password?: string;
+  passwordStdin?: boolean;
+  basicToken?: string;
+  apiKey?: string;
+  apiKeyStdin?: boolean;
+  env?: string;
+  organization?: string;
+  dataPlaneUrl?: string;
+  controlPlaneUrl?: string;
+  allowInsecureHttp?: boolean;
+  /** Secrets were typed into the wizard, not passed as CLI flags. */
+  interactive?: boolean;
+};
 
-async function saveCredentials(
-  configureOptions: ConfigureOptions,
-  sink: OutputSink,
-  org = ''
+/** Saves one credential, endpoints, or both to a profile, creating it if needed. */
+export async function configureProfile(
+  options: ConfigureOptions,
+  sink: OutputSink = getOutputSink()
 ): Promise<void> {
-  await configureRunSet({ ...configureOptions, interactive: true }, sink, org);
-}
-
-function formatNextCommandsLine(commands: DisplayText[]): string {
-  if (commands.length === 0) {
-    return '';
+  const fromArgv =
+    !options.interactive &&
+    ((Boolean(options.password) && !options.passwordStdin) ||
+      (Boolean(options.apiKey) && !options.apiKeyStdin));
+  if (fromArgv) {
+    writeCliWarning(
+      {
+        code: 'secret_in_argv',
+        message:
+          'Secrets passed on the command line are visible in process listings. Prefer --password-stdin or --api-key-stdin.',
+      },
+      sink
+    );
   }
 
-  const terminalWidth = getTerminalWidth();
-  const inlineLines: DisplayText[] = [[span('Next:', 'muted')], ...commands];
-  const inlineLine = renderDocumentText(document(section(text(inlineLines))));
-  if (getVisibleTextWidth(inlineLine) <= terminalWidth) {
-    return inlineLine;
+  const { dataPlaneUrl, controlPlaneUrl, allowInsecureHttp } = options;
+  const credential = resolveCredential(options);
+  for (const url of [dataPlaneUrl, controlPlaneUrl]) {
+    if (url) assertAllowedApiBase(url, { allowInsecureHttp });
   }
 
-  return renderDocumentText(
-    document(
-      section(
-        text([
-          [span('Next:', 'muted')],
-          ...commands.map(command => [
-            span('  '),
-            ...(typeof command === 'string' ? [span(command)] : command),
-          ]),
-        ])
-      )
-    )
+  const profileName =
+    options.profile || resolveWorkingProfile(getCliContext().profile);
+  ensureProfileExists(profileName);
+  if (credential) {
+    saveCredential(credential, profileName, fromArgv);
+  }
+  // A new credential goes with its own endpoints, so it resets the ones not given.
+  if (dataPlaneUrl || credential) {
+    configSet('api_base', dataPlaneUrl ?? '', profileName);
+  }
+  if (controlPlaneUrl || credential) {
+    configSet('management_api_base', controlPlaneUrl ?? '', profileName);
+  }
+  touchProfile(profileName);
+
+  await writeCommandOutput(
+    {
+      kind: 'normalized',
+      data: {
+        configured: true,
+        profile: profileName,
+        saved: [
+          ...(credential ? [credential.kind] : []),
+          ...(dataPlaneUrl ? ['data_plane_url'] : []),
+          ...(controlPlaneUrl ? ['control_plane_url'] : []),
+        ],
+        ...(credential?.kind === 'management_api_key'
+          ? { environment: credential.env }
+          : {}),
+        ...(credential?.kind === 'lakehouse_credentials'
+          ? { user: credential.user }
+          : {}),
+      },
+      humanText: renderDisplayText([
+        span(
+          credential
+            ? describeCredential(credential)
+            : `Saved data plane URL ${dataPlaneUrl}.`,
+          'subtle'
+        ),
+      ]),
+    },
+    sink
   );
 }
 
-function writeOutro(
-  sink: OutputSink,
-  configuredPlanes: ConfigureAuthPlane[],
-  profileName: string
+type Credential =
+  | {
+      kind: 'management_api_key';
+      apiKey: string;
+      env: string;
+      organization?: string;
+    }
+  | { kind: 'lakehouse_basic_token'; token: string }
+  | { kind: 'lakehouse_credentials'; user: string; password: string };
+
+/** The one credential the options describe, or undefined when they only set a URL. */
+function resolveCredential(options: ConfigureOptions): Credential | undefined {
+  const { user, basicToken, env, organization } = options;
+  const password = options.passwordStdin
+    ? readSecretFromStdin()
+    : options.password;
+  const apiKey = options.apiKeyStdin ? readSecretFromStdin() : options.apiKey;
+
+  const hasUserOrPassword = Boolean(user || password);
+  if (hasUserOrPassword && basicToken) {
+    throw new CliError(
+      'Choose a single lakehouse authentication mechanism: --user/--password or --basic-token.'
+    );
+  }
+  if (apiKey && (hasUserOrPassword || basicToken)) {
+    throw new CliError(
+      'Choose a single authentication mechanism per configure invocation: lakehouse credentials or --api-key.'
+    );
+  }
+  if (env && !apiKey) {
+    throw new CliError('--env applies only to --api-key.');
+  }
+
+  if (apiKey) {
+    if (!env) throw new CliError('--api-key requires --env <name>.');
+    return { kind: 'management_api_key', apiKey, env, organization };
+  }
+  if (basicToken) return { kind: 'lakehouse_basic_token', token: basicToken };
+  if (hasUserOrPassword) {
+    if (!user || !password) {
+      throw new CliError('--user and --password must be provided together.');
+    }
+    return { kind: 'lakehouse_credentials', user, password };
+  }
+
+  if (options.controlPlaneUrl) {
+    throw new CliError(
+      '--control-plane-url must be set together with a credential.'
+    );
+  }
+  if (!options.dataPlaneUrl) {
+    throw new CliError(
+      'Nothing to configure. Use --user/--password, --basic-token, or --api-key --env <name>.'
+    );
+  }
+  return undefined;
+}
+
+function readSecretFromStdin(): string {
+  // Bun's asynchronous stdin read can let Windows exit before credentials are saved.
+  return readFileSync(0, 'utf8').replace(/\n$/, '');
+}
+
+function saveCredential(
+  credential: Credential,
+  profileName: string,
+  fromArgv: boolean
 ): void {
-  const summaryLines = formatConfigureSessionSummary(
-    profileName,
-    configuredPlanes
-  );
-  const nextCommands: DisplayText[] = [];
-
-  if (configuredPlanes.includes('management')) {
-    nextCommands.push([span('altertable profile show', 'accent')]);
-  }
-  if (configuredPlanes.includes('lakehouse')) {
-    nextCommands.push([span('altertable query "SELECT 1"', 'accent')]);
-  }
-
-  const nextLine = formatNextCommandsLine(nextCommands);
-  sink.writeMetadata(['', ...summaryLines, '', nextLine, '']);
-}
-
-export function configureNonTtyErrorMessage(): string {
-  return (
-    'Interactive configure requires a TTY. Examples:\n' +
-    `  printf '%s' "$KEY" | altertable profile configure --api-key-stdin --env production\n` +
-    '  printf \'%s\' "$PASS" | altertable profile configure --user brightfold_prod --password-stdin'
-  );
-}
-
-async function runConfigureWizardInCurrentProfile(
-  options: ConfigureWizardOptions,
-  profileName: string
-): Promise<void> {
-  const sink = options.sink ?? getOutputSink();
-  const prompts = options.prompts ?? defaultPrompts;
-
-  if (isJsonOutput(getCliContext())) {
-    throw new ConfigurationError(
-      'Interactive configure does not support --json or --agent. Use credential flags instead.'
-    );
-  }
-
-  if (!process.stdin.isTTY) {
-    throw new ConfigurationError(configureNonTtyErrorMessage());
-  }
-
-  try {
-    const scope = await promptConfigureScope(
-      prompts,
-      options.scope ?? DEFAULT_SCOPE,
-      profileName
-    );
-    const planes = planesForConfigureScope(scope);
-    const configuredPlanes: ConfigureAuthPlane[] = [];
-    let activeProfile = options.profile;
-    // The profile actually written to; for `--profile auto` it is only known once
-    // the org/env are collected, so it starts as the read profile and is updated.
-    let targetProfile = profileName;
-
-    if (activeProfile === AUTO_PROFILE_NAME && !planes.includes('management')) {
-      throw new CliError(
-        '--profile auto requires management configuration so the environment is known.'
-      );
-    }
-
-    if (planes.includes('management')) {
-      const { options: managementOptions, org } =
-        await collectManagementCredentials(
-          prompts,
-          { ...options, profile: activeProfile },
-          targetProfile
-        );
-      await saveCredentials(managementOptions, sink, org);
-      if (activeProfile === AUTO_PROFILE_NAME && org && managementOptions.env) {
-        activeProfile = deriveProfileName(org, managementOptions.env);
-        targetProfile = activeProfile;
+  switch (credential.kind) {
+    case 'management_api_key':
+      clearManagementCredentials(profileName);
+      secretSet('api-key', credential.apiKey, profileName, { fromArgv });
+      configSet('api_key_env', credential.env, profileName);
+      if (credential.organization) {
+        configSet('organization_slug', credential.organization, profileName);
       }
-      configuredPlanes.push('management');
-    }
-
-    if (planes.includes('lakehouse')) {
-      const lakehouseOptions = await collectLakehouseCredentials(
-        prompts,
-        { ...options, profile: activeProfile },
-        targetProfile
-      );
-      await saveCredentials(lakehouseOptions, sink);
-      configuredPlanes.push('lakehouse');
-    }
-
-    writeOutro(sink, configuredPlanes, targetProfile);
-  } catch (error) {
-    if (error instanceof PromptCancelled) {
-      sink.writeMetadata([
-        renderDisplayText([span('Configuration cancelled.', 'subtle')]),
-      ]);
-      throw error;
-    }
-    throw error;
+      return;
+    case 'lakehouse_basic_token':
+      clearLakehouseCredentials(profileName);
+      secretSet('lakehouse/basic-token', credential.token, profileName);
+      return;
+    case 'lakehouse_credentials':
+      clearLakehouseCredentials(profileName);
+      configSet('user', credential.user, profileName);
+      secretSet('lakehouse/password', credential.password, profileName, {
+        fromArgv,
+      });
   }
 }
 
-export async function runConfigureWizard(
-  options: ConfigureWizardOptions = {}
-): Promise<void> {
-  const contextProfile =
-    options.profile && options.profile !== AUTO_PROFILE_NAME
-      ? options.profile
-      : resolveWorkingProfile(getCliContext().profile);
-  await withConfigureProfileContext(contextProfile, async profileName => {
-    await runConfigureWizardInCurrentProfile(options, profileName);
-  });
+function clearLakehouseCredentials(profileName: string): void {
+  secretDelete('lakehouse/password', profileName);
+  secretDelete('lakehouse/basic-token', profileName);
+  configSet('user', '', profileName);
+  configSet('lakehouse_credential_expiry', '', profileName);
 }
 
-export function hasConfigureCredentialFlags(
-  options: ConfigureOptions
-): boolean {
-  return (
-    Boolean(options.user) ||
-    Boolean(options.password) ||
-    Boolean(options.basicToken) ||
-    Boolean(options.apiKey) ||
-    Boolean(options.env) ||
-    Boolean(options.passwordStdin) ||
-    Boolean(options.apiKeyStdin) ||
-    Boolean(options.dataPlaneUrl) ||
-    Boolean(options.controlPlaneUrl)
-  );
+function clearManagementCredentials(profileName: string): void {
+  secretDelete('api-key', profileName);
+  clearOAuthTokens(profileName);
+  configSet('api_key_env', '', profileName);
 }
 
-/** Credential and endpoint flags owned by `profile configure`. */
-export const configureArgs = defineArguments({
-  user: { type: 'string', description: 'Lakehouse username (global)' },
-  password: { type: 'string', description: 'Lakehouse password (global)' },
-  'basic-token': {
-    type: 'string',
-    description: 'Pre-encoded HTTP Basic token',
-  },
-  'api-key': {
-    type: 'string',
-    description: 'Management API key for the --env environment',
-  },
-  env: {
-    type: 'string',
-    description: 'Target environment (management API keys are per-environment)',
-  },
-  'password-stdin': {
-    type: 'boolean',
-    description: 'Read the lakehouse password from stdin',
-  },
-  'api-key-stdin': {
-    type: 'boolean',
-    description: 'Read the management API key from stdin',
-  },
-  'data-plane-url': {
-    type: 'string',
-    description:
-      'Data-plane base URL; can be set alone or with a credential (default: https://api.altertable.ai)',
-  },
-  'control-plane-url': {
-    type: 'string',
-    description:
-      'Control-plane server root; the CLI appends /rest/v1 (default: https://app.altertable.ai)',
-  },
-  'allow-insecure-http': {
-    type: 'boolean',
-    description: 'Allow http:// URLs other than localhost (not recommended)',
-  },
-  scope: {
-    type: 'enum',
-    options: ['management', 'lakehouse'],
-    description: 'Limit the interactive wizard to one plane (default: both)',
-  },
-});
-
-export type ConfigureCommandArgs = ParsedCommandArguments<typeof configureArgs>;
-
-function buildConfigureOptions(args: ConfigureCommandArgs): ConfigureOptions {
-  return {
-    user: args.user,
-    password: args.password,
-    basicToken: args['basic-token'],
-    apiKey: args['api-key'],
-    env: args.env,
-    passwordStdin: args['password-stdin'],
-    apiKeyStdin: args['api-key-stdin'],
-    dataPlaneUrl: args['data-plane-url'],
-    controlPlaneUrl: args['control-plane-url'],
-    allowInsecureHttp: args['allow-insecure-http'],
-  };
-}
-
-function resolveWizardScope(scope: string | undefined): ConfigureWizardScope {
-  if (scope === 'management' || scope === 'lakehouse' || scope === 'both') {
-    return scope;
+function describeCredential(credential: Credential): string {
+  switch (credential.kind) {
+    case 'management_api_key':
+      return `Saved management API key for environment ${credential.env}.`;
+    case 'lakehouse_basic_token':
+      return 'Saved lakehouse Basic token.';
+    case 'lakehouse_credentials':
+      return `Saved lakehouse credentials for user ${credential.user}.`;
   }
-  if (!scope) {
-    return 'both';
-  }
-  throw new CliError(
-    `Invalid --scope "${scope}". Use management or lakehouse.`
-  );
-}
-
-/**
- * Apply `profile configure`: non-interactive when credential/endpoint flags are
- * present, otherwise the interactive wizard (optionally scoped to one plane).
- * Verification is not part of configure; use `altertable profile status`.
- */
-export async function runProfileConfigure(
-  args: ConfigureCommandArgs,
-  sink: OutputSink,
-  profileName?: string
-): Promise<void> {
-  const options = buildConfigureOptions(args);
-  if (profileName) {
-    options.profile = profileName;
-  }
-
-  if (hasConfigureCredentialFlags(options)) {
-    if (args.scope) {
-      throw new CliError(
-        '--scope only applies to the interactive wizard, not flag-based configure.'
-      );
-    }
-    await configureRunSet(options, sink);
-    return;
-  }
-
-  await runConfigureWizard({
-    scope: resolveWizardScope(args.scope),
-    allowInsecureHttp: options.allowInsecureHttp,
-    profile: profileName,
-    sink,
-  });
 }

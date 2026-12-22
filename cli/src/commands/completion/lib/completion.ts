@@ -292,19 +292,24 @@ export function formatInstallMessage(result: InstallResult): string {
     document(
       section(
         text([[span('✓', 'success'), span(' Shell completion installed')]]),
-        rows([
-          { label: 'Shell:', value: result.shell },
-          { label: 'Script:', value: [span(result.completionPath, 'accent')] },
-          { label: 'Startup:', value: startup },
-          { label: 'Next:', value: next },
-          {
-            label: 'Docs:',
-            value: [span('Shell completion', 'accent', COMPLETION_DOCS_URL)],
-          },
-        ])
+        rows(
+          [
+            { label: 'Shell:', value: result.shell },
+            {
+              label: 'Script:',
+              value: [span(result.completionPath, 'accent')],
+            },
+            { label: 'Startup:', value: startup },
+            { label: 'Next:', value: next },
+            {
+              label: 'Docs:',
+              value: [span('Shell completion', 'accent', COMPLETION_DOCS_URL)],
+            },
+          ],
+          'Startup:'.length
+        )
       )
-    ),
-    { labelWidth: 'Startup:'.length }
+    )
   );
 }
 
@@ -313,19 +318,24 @@ export function formatCompletionHelpMessage(): string {
     document(
       section(
         text([[span('Shell completion', 'accent')]]),
-        rows([
-          { label: 'Install:', value: COMPLETION_GUIDANCE.install },
-          { label: 'Install shell:', value: COMPLETION_GUIDANCE.installShell },
-          { label: 'Manual:', value: COMPLETION_GUIDANCE.manual },
-          {
-            label: 'Docs:',
-            value: [
-              span('Shell completion', 'accent', COMPLETION_GUIDANCE.docs),
-            ],
-          },
-        ])
+        rows(
+          [
+            { label: 'Install:', value: COMPLETION_GUIDANCE.install },
+            {
+              label: 'Install shell:',
+              value: COMPLETION_GUIDANCE.installShell,
+            },
+            { label: 'Manual:', value: COMPLETION_GUIDANCE.manual },
+            {
+              label: 'Docs:',
+              value: [
+                span('Shell completion', 'accent', COMPLETION_GUIDANCE.docs),
+              ],
+            },
+          ],
+          'Install shell:'.length
+        )
       )
-    ),
-    { labelWidth: 'Install shell:'.length }
+    )
   );
 }

@@ -1,14 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 
-import type { ProfileInspect, ProfileSummary } from '@/lib/profile/model.ts';
 import {
   buildProfileInspectView,
   buildProfileInspectResultView,
   buildProfileListView,
-  buildProfileShellExportView,
   profileStatusToJson,
   profileInspectToJson,
-} from '@/lib/profile/views.ts';
+} from '@/commands/profile/lib/views.ts';
+import type { ProfileInspect, ProfileSummary } from '@/lib/profile/model.ts';
 
 const profile: ProfileInspect = {
   name: 'brightfold_prod',
@@ -26,7 +25,13 @@ const profile: ProfileInspect = {
 describe('profile views', () => {
   test('describes the profile list table', () => {
     const summaries: ProfileSummary[] = [
-      { name: 'brightfold_prod', active: true },
+      {
+        name: 'brightfold_prod',
+        active: true,
+        management_auth: 'api-key',
+        lakehouse_auth: 'none',
+        status: 'configured',
+      },
     ];
     const [section] = buildProfileListView(summaries).sections;
     const [block] = section?.blocks ?? [];
@@ -71,12 +76,6 @@ describe('profile views', () => {
         ])
       );
     }
-  });
-
-  test('derives a shell export view from the profile selection', () => {
-    expect(buildProfileShellExportView('brightfold_prod')).toEqual({
-      env: { ALTERTABLE_PROFILE: 'brightfold_prod' },
-    });
   });
 
   test.each(['empty', 'partial'] as const)(

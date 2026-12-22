@@ -2,11 +2,14 @@ import {
   existingProfileName,
   profileNameOrActive,
 } from '@/commands/profile/lib/profile.ts';
+import {
+  buildProfileInspectResultView,
+  profileInspectToJson,
+} from '@/commands/profile/lib/views.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { inspectProfile } from '@/lib/profile/model.ts';
-import { formatProfileInspectResult } from '@/lib/profile/render.ts';
-import { profileInspectToJson } from '@/lib/profile/views.ts';
+import { renderDocumentText } from '@/ui/renderers/terminal.ts';
 
 export const profileShowCommand = defineCommand({
   metadata: {
@@ -20,7 +23,7 @@ export const profileShowCommand = defineCommand({
       required: false,
     },
   },
-  async run({ args, runtime, sink }) {
+  async run({ args, sink }) {
     const profile = inspectProfile(
       existingProfileName(profileNameOrActive(args.name))
     );
@@ -28,9 +31,8 @@ export const profileShowCommand = defineCommand({
       {
         kind: 'normalized',
         data: profileInspectToJson(profile),
-        humanText: formatProfileInspectResult(
-          profile,
-          !sink.json && !runtime.context.agent && process.stdin.isTTY === true
+        humanText: renderDocumentText(
+          buildProfileInspectResultView(profile, process.stdin.isTTY === true)
         ),
       },
       sink

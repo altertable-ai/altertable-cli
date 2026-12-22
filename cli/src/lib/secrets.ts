@@ -1,6 +1,5 @@
-import type { SpawnSyncOptions } from 'node:child_process';
-import { spawnSync } from 'node:child_process';
-import { chmodSync, statSync } from 'node:fs';
+import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
+import { statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
@@ -9,7 +8,7 @@ import {
   kvGet,
   kvSet,
   kvUnset,
-} from '@/lib/config.ts';
+} from '@/lib/config-files.ts';
 import { readEnv } from '@/lib/env.ts';
 import { CliError } from '@/lib/errors.ts';
 import {
@@ -24,23 +23,45 @@ import {
   fileCredentialRevision,
 } from '@/lib/windows-credentials.ts';
 
-type SecretBackend = 'macos' | 'windows' | 'file';
+export const SECRET_KEYS = [
+  'api-key',
+  'lakehouse/password',
+  'lakehouse/basic-token',
+  'oauth/access-token',
+  'oauth/refresh-token',
+] as const;
 
-// `security` returns errSecItemNotFound (-25300) modulo 256 as its process status.
-const KEYCHAIN_ITEM_NOT_FOUND_STATUS = 44;
+export type SecretKey = (typeof SECRET_KEYS)[number];
 
-type SecretProcessResult = {
-  status: number | null;
-  stdout: string | Buffer;
-  stderr?: string | Buffer;
-  error?: Error;
+export type SecretSetOptions = {
+  fromArgv?: boolean;
 };
 
-function keychainLookupFailed(result: SecretProcessResult): boolean {
-  return (
-    result.status !== 0 && result.status !== KEYCHAIN_ITEM_NOT_FOUND_STATUS
-  );
-}
+export type SecretStore = {
+  secretSet: (
+    key: SecretKey,
+    value: string,
+    profileName: string,
+    options?: SecretSetOptions
+  ) => void;
+  secretGet: (key: SecretKey, profileName: string) => string;
+  secretExists: (key: SecretKey, profileName: string) => boolean;
+  secretDelete: (key: SecretKey, profileName: string) => void;
+  /** Moves secrets stored under the profile's name to its stable ID. */
+  migrateProfileSecrets: (profileName: string) => void;
+  secretStoreDisplay: () => string;
+};
+
+/** The store for this machine. Tests build their own with `createSecretStore`. */
+export const secretStore = createSecretStore();
+
+export const {
+  secretSet,
+  secretGet,
+  secretExists,
+  secretDelete,
+  secretStoreDisplay,
+} = secretStore;
 
 type SecretProcess = {
   platform: NodeJS.Platform;
@@ -51,363 +72,253 @@ type SecretProcess = {
   ): SecretProcessResult;
 };
 
-export type SecretSetOptions = {
-  fromArgv?: boolean;
+type SecretProcessResult = {
+  status: number | null;
+  stdout: string | Buffer;
+  stderr?: string | Buffer;
+  error?: Error;
 };
 
-export type SecretStore = {
-  secretSet(
+/** A credential vault provided by the operating system. */
+type NativeVault = {
+  name: string;
+  get(account: string): string | null;
+  exists(account: string): boolean;
+  set(account: string, value: string): void;
+  delete(account: string): void;
+};
+
+/**
+ * Secrets live in the system vault when there is one. The credentials file
+ * holds them otherwise, and still holds values written before the vault was
+ * available, so reads fall back to it.
+ */
+export function createSecretStore(
+  secretProcess: SecretProcess = { platform: process.platform, spawnSync }
+): SecretStore {
+  const { platform } = secretProcess;
+  let fileBackendWarned = false;
+  let keychainAvailable: boolean | undefined;
+
+  const macosKeychain = createMacosKeychain(secretProcess);
+  const windowsVault: NativeVault = {
+    name: 'Windows Credential Manager',
+    ...createWindowsCredentialStore(
+      secretProcess.spawnSync.bind(secretProcess),
+      fileCredentialRevision(() =>
+        join(configDir(), 'credential-manager.revision')
+      )
+    ),
+  };
+
+  function hasKeychain(): boolean {
+    keychainAvailable ??=
+      platform === 'darwin' &&
+      secretProcess.spawnSync('security', ['help'], { stdio: 'ignore' })
+        .error === undefined;
+    return keychainAvailable;
+  }
+
+  function nativeVault(): NativeVault | undefined {
+    const override = readEnv('ALTERTABLE_SECRET_BACKEND');
+    if (override === 'file') return undefined;
+    if (override === 'windows' && platform !== 'win32') {
+      throw new CliError(
+        'ALTERTABLE_SECRET_BACKEND=windows requires Windows Credential Manager.'
+      );
+    }
+    if (override === 'keychain' && !hasKeychain()) {
+      throw new CliError(
+        'ALTERTABLE_SECRET_BACKEND=keychain but the macOS keychain is unavailable.'
+      );
+    }
+    if (platform === 'win32') return windowsVault;
+    return hasKeychain() ? macosKeychain : undefined;
+  }
+
+  function readFromFile(account: string): string {
+    requireSafeCredentialsFile(platform);
+    return kvGet(credentialsFile(), account);
+  }
+
+  function readStored(account: string): string {
+    const vault = nativeVault();
+    const value = vault?.get(account);
+    if (value) return value;
+
+    const fileValue = readFromFile(account);
+    if (vault === windowsVault && fileValue !== '') {
+      writeStored(account, fileValue, vault);
+    }
+    return fileValue;
+  }
+
+  function existsStored(account: string): boolean {
+    return nativeVault()?.exists(account) || readFromFile(account) !== '';
+  }
+
+  function writeStored(
     account: string,
     value: string,
-    profileName: string,
-    options?: SecretSetOptions
-  ): void;
-  secretGet(key: string, profileName: string): string;
-  secretExists(key: string, profileName: string): boolean;
-  secretDelete(key: string, profileName: string): void;
-  migrateProfileSecrets(profileName: string, keys: readonly string[]): void;
-  secretStoreDisplay(): string;
-};
-
-const SYSTEM_SECRET_PROCESS: SecretProcess = {
-  platform: process.platform,
-  spawnSync(command, args, options) {
-    return spawnSync(command, args, options) as unknown as SecretProcessResult;
-  },
-};
-
-function fileMode(filePath: string): string {
-  try {
-    const stat = statSync(filePath);
-    return (stat.mode & 0o777).toString(8);
-  } catch {
-    return '';
+    vault: NativeVault | undefined
+  ): void {
+    if (vault) {
+      vault.set(account, value);
+      kvUnset(credentialsFile(), account);
+    } else {
+      kvSet(credentialsFile(), account, value);
+    }
   }
+
+  function deleteStored(account: string): void {
+    nativeVault()?.delete(account);
+    kvUnset(credentialsFile(), account);
+  }
+
+  function warnFileBackendOnce(): void {
+    if (fileBackendWarned) return;
+    fileBackendWarned = true;
+    const protection =
+      platform === 'win32' ? 'Windows ACLs are not validated' : 'chmod 600';
+    writeCliWarning({
+      code: 'plaintext_secret_storage',
+      message: `Storing secrets in plaintext at ${credentialsFile()} (${protection}). Prefer environment variables in CI.`,
+    });
+  }
+
+  return {
+    secretSet(key, value, profileName, options) {
+      // Env config isolates to `_from_env`, which has no store. Profile-mutating
+      // commands are refused in env mode; in-process caches are deliberately dropped.
+      if (isFromEnvProfile(profileName)) return;
+
+      const account = secretAccount(key, ensureProfileId(profileName));
+      const vault = nativeVault();
+      // `security` takes the value as a process argument, so a secret that
+      // already leaked through argv must not be exposed there a second time.
+      const useFile = vault === macosKeychain && options?.fromArgv;
+      writeStored(account, value, useFile ? undefined : vault);
+      if (!vault) warnFileBackendOnce();
+    },
+
+    secretGet(key, profileName) {
+      if (isFromEnvProfile(profileName)) return '';
+      for (const account of candidateAccounts(key, profileName)) {
+        const value = readStored(account);
+        if (value !== '') return value;
+      }
+      return '';
+    },
+
+    secretExists(key, profileName) {
+      if (isFromEnvProfile(profileName)) return false;
+      return candidateAccounts(key, profileName).some(existsStored);
+    },
+
+    secretDelete(key, profileName) {
+      if (isFromEnvProfile(profileName)) return;
+      candidateAccounts(key, profileName).forEach(deleteStored);
+    },
+
+    migrateProfileSecrets(profileName) {
+      const profileId = ensureProfileId(profileName);
+      const legacySecrets = SECRET_KEYS.flatMap(key => {
+        const legacyAccount = secretAccount(key, profileName);
+        const value = readStored(legacyAccount);
+        return value === ''
+          ? []
+          : [{ legacyAccount, account: secretAccount(key, profileId), value }];
+      });
+      // Copy every secret before deleting any, so a failure loses nothing.
+      for (const { account, value } of legacySecrets) {
+        if (!existsStored(account)) {
+          writeStored(account, value, nativeVault());
+        }
+      }
+      for (const { legacyAccount } of legacySecrets) {
+        deleteStored(legacyAccount);
+      }
+    },
+
+    secretStoreDisplay() {
+      return nativeVault()?.name ?? credentialsFile();
+    },
+  };
+}
+
+function secretAccount(key: SecretKey, profile: string): string {
+  return `profile/${profile}/${key}`;
+}
+
+/** The account under the profile's stable ID, then the one from before IDs existed. */
+function candidateAccounts(key: SecretKey, profileName: string): string[] {
+  assertSafeProfileName(profileName);
+  const profileId = getProfileId(profileName);
+  const legacyAccount = secretAccount(key, profileName);
+  return profileId
+    ? [secretAccount(key, profileId), legacyAccount]
+    : [legacyAccount];
 }
 
 function requireSafeCredentialsFile(platform: NodeJS.Platform): void {
   // Windows mode bits do not describe the file's ACL permissions.
   if (platform === 'win32') return;
   const filePath = credentialsFile();
-  try {
-    statSync(filePath);
-  } catch {
-    return;
-  }
-
-  const mode = fileMode(filePath);
-  if (!mode) return;
-
-  const modeNumber = Number.parseInt(mode, 8);
-  if (modeNumber & 0o077) {
+  const mode =
+    (statSync(filePath, { throwIfNoEntry: false })?.mode ?? 0) & 0o777;
+  if (mode & 0o077) {
     throw new CliError(
-      `Refusing to read ${filePath}: permissions ${mode} are too open (group/other access). Run: chmod 600 ${filePath}`
+      `Refusing to read ${filePath}: permissions ${mode.toString(8)} are too open (group/other access). Run: chmod 600 ${filePath}`
     );
   }
 }
 
-function legacySecretKey(key: string, profileName: string): string {
-  assertSafeProfileName(profileName);
-  return `profile/${profileName}/${key}`;
-}
+// `security` returns errSecItemNotFound (-25300) modulo 256 as its process status.
+const KEYCHAIN_ITEM_NOT_FOUND_STATUS = 44;
 
-function stableSecretKey(key: string, profileId: string): string {
-  return `profile/${profileId}/${key}`;
-}
-
-export function createSecretStore(
-  secretProcess: SecretProcess = SYSTEM_SECRET_PROCESS
-): SecretStore {
-  let fileBackendWarned = false;
-  const windowsCredentials = createWindowsCredentialStore(
-    secretProcess.spawnSync.bind(secretProcess),
-    fileCredentialRevision(() =>
-      join(configDir(), 'credential-manager.revision')
-    )
-  );
-
-  function warnFileBackendOnce(): void {
-    if (fileBackendWarned) return;
-    const protection =
-      secretProcess.platform === 'win32'
-        ? 'Windows ACLs are not validated'
-        : 'chmod 600';
-    writeCliWarning({
-      code: 'plaintext_secret_storage',
-      message: `Storing secrets in plaintext at ${credentialsFile()} (${protection}). Prefer environment variables in CI.`,
-    });
-    fileBackendWarned = true;
-  }
-
-  function hasSecurityCommand(): boolean {
-    const result = secretProcess.spawnSync('security', ['help'], {
-      stdio: 'ignore',
-    });
-    return result.status === 0 || result.error === undefined;
-  }
-
-  function secretBackend(): SecretBackend {
-    const override = readEnv('ALTERTABLE_SECRET_BACKEND') ?? '';
-    if (override === 'file') return 'file';
-    if (override === 'windows') {
-      if (secretProcess.platform === 'win32') return 'windows';
-      throw new CliError(
-        'ALTERTABLE_SECRET_BACKEND=windows requires Windows Credential Manager.'
-      );
-    }
-    if (override === 'keychain') {
-      if (secretProcess.platform === 'darwin' && hasSecurityCommand())
-        return 'macos';
-      throw new CliError(
-        'ALTERTABLE_SECRET_BACKEND=keychain but the macOS keychain is unavailable.'
-      );
-    }
-    if (secretProcess.platform === 'darwin' && hasSecurityCommand())
-      return 'macos';
-    if (secretProcess.platform === 'win32') return 'windows';
-    return 'file';
-  }
-
-  function secretSetMacos(storageAccount: string, value: string): void {
+function createMacosKeychain(secretProcess: SecretProcess): NativeVault {
+  /** Runs `security`; returns undefined when the item does not exist. */
+  function run(
+    action: string,
+    account: string,
+    failure: string,
+    extraArgs: string[] = []
+  ): string | undefined {
     const result = secretProcess.spawnSync(
       'security',
-      [
-        'add-generic-password',
-        '-U',
-        '-s',
-        'altertable',
-        '-a',
-        storageAccount,
-        '-w',
-        value,
-      ],
-      { stdio: 'ignore' }
+      [action, '-s', 'altertable', '-a', account, ...extraArgs],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
     );
-    if (result.status !== 0) {
-      throw new CliError(
-        `Failed to store secret in macOS keychain (${storageAccount}).`
-      );
-    }
-  }
-
-  function readStoredSecret(storageAccount: string): string {
-    if (secretBackend() === 'windows') {
-      const value = windowsCredentials.get(storageAccount);
-      if (value !== null) return value;
-      const legacyValue = kvGet(credentialsFile(), storageAccount);
-      if (legacyValue !== '') {
-        windowsCredentials.set(storageAccount, legacyValue);
-        kvUnset(credentialsFile(), storageAccount);
-      }
-      return legacyValue;
-    }
-    if (secretBackend() === 'macos') {
-      const result = secretProcess.spawnSync(
-        'security',
-        [
-          'find-generic-password',
-          '-s',
-          'altertable',
-          '-a',
-          storageAccount,
-          '-w',
-        ],
-        { encoding: 'utf8' }
-      );
-      if (keychainLookupFailed(result)) {
-        throw new CliError(
-          `Failed to read secret from macOS keychain (${storageAccount}).`
-        );
-      }
-      const keychainValue =
-        result.status === 0 ? String(result.stdout).trim() : '';
-      if (keychainValue !== '') return keychainValue;
-    }
-    requireSafeCredentialsFile(secretProcess.platform);
-    return kvGet(credentialsFile(), storageAccount);
-  }
-
-  function storedSecretExists(storageAccount: string): boolean {
-    if (secretBackend() === 'windows') {
-      if (windowsCredentials.exists(storageAccount)) return true;
-      return kvGet(credentialsFile(), storageAccount) !== '';
-    }
-    if (secretBackend() === 'macos') {
-      const result = secretProcess.spawnSync(
-        'security',
-        ['find-generic-password', '-s', 'altertable', '-a', storageAccount],
-        { stdio: 'ignore' }
-      );
-      if (result.status === 0) return true;
-      if (keychainLookupFailed(result)) {
-        throw new CliError(
-          `Failed to inspect secret in macOS keychain (${storageAccount}).`
-        );
-      }
-    }
-    requireSafeCredentialsFile(secretProcess.platform);
-    return kvGet(credentialsFile(), storageAccount) !== '';
-  }
-
-  function deleteStoredSecret(storageAccount: string): void {
-    if (secretBackend() === 'windows') {
-      windowsCredentials.delete(storageAccount);
-    }
-    if (secretBackend() === 'macos') {
-      const result = secretProcess.spawnSync(
-        'security',
-        ['delete-generic-password', '-s', 'altertable', '-a', storageAccount],
-        { stdio: 'ignore' }
-      );
-      if (
-        result.status !== 0 &&
-        result.status !== KEYCHAIN_ITEM_NOT_FOUND_STATUS
-      ) {
-        throw new CliError(
-          `Failed to delete secret from macOS keychain (${storageAccount}).`
-        );
-      }
-    }
-    kvUnset(credentialsFile(), storageAccount);
-  }
-
-  function secretSet(
-    account: string,
-    value: string,
-    profileName: string,
-    options?: SecretSetOptions
-  ): void {
-    // Env config isolates to `_from_env`, which has no store. Profile-mutating
-    // commands are refused in env mode; in-process caches are deliberately dropped.
-    if (isFromEnvProfile(profileName)) return;
-
-    const storageAccount = stableSecretKey(
-      account,
-      ensureProfileId(profileName)
-    );
-    const backend = secretBackend();
-    if (backend === 'windows') {
-      windowsCredentials.set(storageAccount, value);
-      kvUnset(credentialsFile(), storageAccount);
-      return;
-    }
-    if (backend === 'macos' && !options?.fromArgv) {
-      secretSetMacos(storageAccount, value);
-      return;
-    }
-
-    const filePath = credentialsFile();
-    kvSet(filePath, storageAccount, value);
-    chmodSync(filePath, 0o600);
-    if (backend !== 'macos') warnFileBackendOnce();
-  }
-
-  function secretGet(key: string, profileName: string): string {
-    if (isFromEnvProfile(profileName)) return '';
-
-    const profileId = getProfileId(profileName);
-    if (profileId) {
-      const value = readStoredSecret(stableSecretKey(key, profileId));
-      if (value !== '') return value;
-    }
-    return readStoredSecret(legacySecretKey(key, profileName));
-  }
-
-  function secretExists(key: string, profileName: string): boolean {
-    if (isFromEnvProfile(profileName)) return false;
-
-    const profileId = getProfileId(profileName);
-    if (profileId && storedSecretExists(stableSecretKey(key, profileId))) {
-      return true;
-    }
-    return storedSecretExists(legacySecretKey(key, profileName));
-  }
-
-  function secretDelete(key: string, profileName: string): void {
-    if (isFromEnvProfile(profileName)) return;
-
-    const profileId = getProfileId(profileName);
-    if (profileId) {
-      deleteStoredSecret(stableSecretKey(key, profileId));
-    }
-    deleteStoredSecret(legacySecretKey(key, profileName));
-  }
-
-  function migrateProfileSecrets(
-    profileName: string,
-    keys: readonly string[]
-  ): void {
-    const profileId = ensureProfileId(profileName);
-    const legacySecrets = keys.flatMap(key => {
-      const value = readStoredSecret(legacySecretKey(key, profileName));
-      return value === '' ? [] : [{ key, value }];
-    });
-
-    for (const { key, value } of legacySecrets) {
-      const storageAccount = stableSecretKey(key, profileId);
-      if (!storedSecretExists(storageAccount)) {
-        if (secretBackend() === 'macos') {
-          secretSetMacos(storageAccount, value);
-        } else if (secretBackend() === 'windows') {
-          windowsCredentials.set(storageAccount, value);
-        } else {
-          kvSet(credentialsFile(), storageAccount, value);
-          chmodSync(credentialsFile(), 0o600);
-        }
-      }
-    }
-    for (const { key } of legacySecrets) {
-      deleteStoredSecret(legacySecretKey(key, profileName));
-    }
-  }
-
-  function secretStoreDisplay(): string {
-    const backend = secretBackend();
-    if (backend === 'macos') return 'MacOS keychain';
-    if (backend === 'windows') return 'Windows Credential Manager';
-    return credentialsFile();
+    if (result.status === KEYCHAIN_ITEM_NOT_FOUND_STATUS) return undefined;
+    if (result.status !== 0) throw new CliError(`${failure} (${account}).`);
+    return String(result.stdout);
   }
 
   return {
-    secretSet,
-    secretGet,
-    secretExists,
-    secretDelete,
-    migrateProfileSecrets,
-    secretStoreDisplay,
+    name: 'MacOS keychain',
+    get: account =>
+      run(
+        'find-generic-password',
+        account,
+        'Failed to read secret from macOS keychain',
+        ['-w']
+      )?.trim() ?? null,
+    exists: account =>
+      run(
+        'find-generic-password',
+        account,
+        'Failed to inspect secret in macOS keychain'
+      ) !== undefined,
+    set(account, value) {
+      const failure = 'Failed to store secret in macOS keychain';
+      run('add-generic-password', account, failure, ['-U', '-w', value]);
+    },
+    delete(account) {
+      run(
+        'delete-generic-password',
+        account,
+        'Failed to delete secret from macOS keychain'
+      );
+    },
   };
-}
-
-const systemSecretStore = createSecretStore();
-
-export function secretSet(
-  account: string,
-  value: string,
-  profileName: string,
-  options?: SecretSetOptions
-): void {
-  systemSecretStore.secretSet(account, value, profileName, options);
-}
-
-export function secretGet(key: string, profileName: string): string {
-  return systemSecretStore.secretGet(key, profileName);
-}
-
-export function secretExists(key: string, profileName: string): boolean {
-  return systemSecretStore.secretExists(key, profileName);
-}
-
-export function secretDelete(key: string, profileName: string): void {
-  systemSecretStore.secretDelete(key, profileName);
-}
-
-export function migrateProfileSecrets(
-  profileName: string,
-  keys: readonly string[]
-): void {
-  systemSecretStore.migrateProfileSecrets(profileName, keys);
-}
-
-export function secretStoreDisplay(): string {
-  return systemSecretStore.secretStoreDisplay();
 }

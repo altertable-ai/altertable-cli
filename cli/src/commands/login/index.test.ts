@@ -10,13 +10,13 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { configGet } from '@/lib/config.ts';
 import { HttpError } from '@/lib/errors.ts';
 import { storeOAuthTokens } from '@/lib/oauth-profile.ts';
 import {
   getActiveProfileName,
   profileExists,
   setActiveProfile,
+  configGet,
 } from '@/lib/profile-store.ts';
 import { createEmptyProfile, updateProfile } from '@/lib/profile/model.ts';
 import { secretGet, secretSet } from '@/lib/secrets.ts';
@@ -327,10 +327,12 @@ describe('login command', () => {
       },
       'default'
     );
-    updateProfile('default', { controlPlane: 'https://login.altertable.test' });
+    updateProfile('default', {
+      management_api_base: 'https://login.altertable.test',
+    });
     createEmptyProfile('org-b_production');
     updateProfile('org-b_production', {
-      controlPlane: 'https://stale.altertable.test',
+      management_api_base: 'https://stale.altertable.test',
     });
 
     await completeBrowserLogin(

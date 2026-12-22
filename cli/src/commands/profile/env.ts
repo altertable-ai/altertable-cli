@@ -4,8 +4,6 @@ import {
 } from '@/commands/profile/lib/profile.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
-import { buildProfileShellExportView } from '@/lib/profile/views.ts';
-import { renderShellExportView } from '@/ui/shell/render.ts';
 
 export const profileEnvCommand = defineCommand({
   metadata: { name: 'env', description: 'Print shell exports for a profile' },
@@ -20,12 +18,14 @@ export const profileEnvCommand = defineCommand({
     const profileName = requireStoredProfileForExport(
       profileNameOrActive(args.name)
     );
-    const view = buildProfileShellExportView(profileName);
     await writeCommandOutput(
       {
         kind: 'normalized',
-        data: { profile: profileName, env: view.env },
-        humanText: renderShellExportView(view),
+        data: {
+          profile: profileName,
+          env: { ALTERTABLE_PROFILE: profileName },
+        },
+        humanText: `export ALTERTABLE_PROFILE=${JSON.stringify(profileName)}`,
       },
       sink
     );

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { configFile, kvSet } from '@/lib/config.ts';
+import { configFile, kvSet } from '@/lib/config-files.ts';
 import {
   buildPagerEnv,
   resolvePagerOptions,

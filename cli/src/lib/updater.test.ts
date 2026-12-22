@@ -22,7 +22,7 @@ import {
   executeCommand,
   resolveCommandSelection,
 } from '@/lib/command-parser.ts';
-import { configFile, kvSet } from '@/lib/config.ts';
+import { configFile, kvSet } from '@/lib/config-files.ts';
 import {
   ConfigurationError,
   EXIT_NETWORK,

@@ -36,7 +36,7 @@ function apiOperationRows(operation: ApiOperationDetails): DisplayRow[] {
 export function buildApiOperationDetailsView(
   operation: ApiOperationDetails
 ): DisplayDocument {
-  return document(section(rows(apiOperationRows(operation))));
+  return document(section(rows(apiOperationRows(operation), 12)));
 }
 
 export function buildApiRoutesView(

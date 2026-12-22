@@ -1,7 +1,6 @@
-import { configGet } from '@/lib/config.ts';
 import { readEnv } from '@/lib/env.ts';
 import { CliError, ConfigurationError, EXIT_CONFIG } from '@/lib/errors.ts';
-import { isFromEnvProfile } from '@/lib/profile-store.ts';
+import { isFromEnvProfile, configGet } from '@/lib/profile-store.ts';
 import { secretGet } from '@/lib/secrets.ts';
 
 export function basicAuthToken(user: string, password: string): string {
@@ -31,21 +30,21 @@ function storedLakehouseCredentialsExpired(profileName: string): boolean {
 }
 
 export type LakehouseCredential =
-  | { kind: 'basic-token'; token: string }
-  | { kind: 'user-password'; user: string; password: string };
+  | { kind: 'basic_token'; token: string }
+  | { kind: 'username_password'; user: string; password: string };
 
 export type LakehouseBasicAuthPair = { user: string; password: string };
 
-function envLakehouseCredential(): LakehouseCredential | undefined {
+export function envLakehouseCredential(): LakehouseCredential | undefined {
   const envToken = readEnv('ALTERTABLE_BASIC_AUTH_TOKEN');
   if (envToken) {
-    return { kind: 'basic-token', token: envToken };
+    return { kind: 'basic_token', token: envToken };
   }
 
   const envUser = readEnv('ALTERTABLE_LAKEHOUSE_USERNAME');
   const envPassword = readEnv('ALTERTABLE_LAKEHOUSE_PASSWORD');
   if (envUser && envPassword) {
-    return { kind: 'user-password', user: envUser, password: envPassword };
+    return { kind: 'username_password', user: envUser, password: envPassword };
   }
 
   return undefined;
@@ -60,13 +59,13 @@ function storedLakehouseCredential(
 
   const storedToken = secretGet('lakehouse/basic-token', profileName);
   if (storedToken) {
-    return { kind: 'basic-token', token: storedToken };
+    return { kind: 'basic_token', token: storedToken };
   }
 
   const user = configGet('user', profileName);
   const password = secretGet('lakehouse/password', profileName);
   if (user && password) {
-    return { kind: 'user-password', user, password };
+    return { kind: 'username_password', user, password };
   }
 
   return undefined;
@@ -96,7 +95,7 @@ export function resolveLakehouseCredential(
 
 export function getLakehouseAuthHeader(profileName: string): string {
   const credential = resolveLakehouseCredential(profileName);
-  return credential.kind === 'basic-token'
+  return credential.kind === 'basic_token'
     ? basicAuthHeader(credential.token)
     : basicAuthHeader(basicAuthToken(credential.user, credential.password));
 }
@@ -117,7 +116,7 @@ export function getLakehouseCredentialPair(
   profileName: string
 ): LakehouseBasicAuthPair {
   const credential = resolveLakehouseCredential(profileName);
-  if (credential.kind === 'user-password') {
+  if (credential.kind === 'username_password') {
     return { user: credential.user, password: credential.password };
   }
   const decoded = decodeBasicToken(credential.token);

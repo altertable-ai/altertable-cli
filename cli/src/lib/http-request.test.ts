@@ -4,11 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { basicAuthToken } from '@/lib/auth.ts';
-import { configGet, configSet } from '@/lib/config.ts';
 import type { ExecutionContext } from '@/lib/execution-context.ts';
 import { sendHttp, type HttpRequest } from '@/lib/http-request.ts';
 import { provisionLakehouseCredential } from '@/lib/lakehouse-provision.ts';
-import { FROM_ENV_PSEUDOPROFILE_NAME } from '@/lib/profile-store.ts';
+import {
+  FROM_ENV_PSEUDOPROFILE_NAME,
+  configGet,
+  configSet,
+} from '@/lib/profile-store.ts';
 import { type CliRuntime, createCliRuntime } from '@/lib/runtime.ts';
 import { secretGet, secretSet } from '@/lib/secrets.ts';
 import { runWithCliRuntime } from '@/test-utils/runtime.ts';

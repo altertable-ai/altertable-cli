@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { credentialsFile, kvGet, kvSet } from '@/lib/config.ts';
+import { credentialsFile, kvGet, kvSet } from '@/lib/config-files.ts';
 import { getProfileId } from '@/lib/profile-store.ts';
 import { createSecretStore } from '@/lib/secrets.ts';
 

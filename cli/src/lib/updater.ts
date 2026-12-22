@@ -11,7 +11,8 @@ import {
 import { chmodSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
-import { configDir, configGetGlobal } from '@/lib/config.ts';
+import { configDir } from '@/lib/config-files.ts';
+import { configGetGlobal } from '@/lib/config.ts';
 import { copyProcessEnv, readEnv, readEnvFrom } from '@/lib/env.ts';
 import {
   CliError,

@@ -45,6 +45,7 @@ export type DisplayBlock =
   | {
       kind: 'rows';
       rows: readonly DisplayRow[];
+      labelWidth?: number;
     }
   | {
       kind: 'table';
@@ -70,8 +71,11 @@ export type DisplayTable<Row = unknown> = {
   options?: DisplayTableOptions<Row>;
 };
 
-export function rows(rows: readonly DisplayRow[]): DisplayBlock {
-  return { kind: 'rows', rows };
+export function rows(
+  rows: readonly DisplayRow[],
+  labelWidth?: number
+): DisplayBlock {
+  return { kind: 'rows', rows, labelWidth };
 }
 
 export function table<Row>(displayTable: DisplayTable<Row>): DisplayBlock {

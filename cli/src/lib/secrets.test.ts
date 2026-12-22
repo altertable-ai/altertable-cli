@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { credentialsFile } from '@/lib/config.ts';
+import { credentialsFile } from '@/lib/config-files.ts';
 import { getProfileId } from '@/lib/profile-store.ts';
 import {
   createSecretStore,

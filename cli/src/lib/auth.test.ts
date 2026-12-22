@@ -9,9 +9,8 @@ import {
   getManagementAuthHeader,
   requireManagementEnv,
 } from '@/lib/auth.ts';
-import { configSet } from '@/lib/config.ts';
 import { ConfigurationError } from '@/lib/errors.ts';
-import { FROM_ENV_PSEUDOPROFILE_NAME } from '@/lib/profile-store.ts';
+import { FROM_ENV_PSEUDOPROFILE_NAME, configSet } from '@/lib/profile-store.ts';
 import { secretSet } from '@/lib/secrets.ts';
 
 let testHome = '';

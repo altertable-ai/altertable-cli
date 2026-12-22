@@ -14,12 +14,11 @@ import {
   profileExists,
   resolveWorkingProfile,
   setActiveProfile,
+  assertNoEnvConfigMode,
 } from '@/lib/profile-store.ts';
 import {
-  assertNoEnvConfigMode,
   createEmptyProfile,
   deriveProfileName,
-  deriveServiceAccountProfileName,
   profileHasAnyAuthConfigured,
   updateProfile,
 } from '@/lib/profile/model.ts';
@@ -204,15 +203,15 @@ function storeLoginProfileMetadata(
     Boolean(args['replace-profile'])
   );
   updateProfile(profileName, {
-    environment,
-    organizationSlug: whoami.organization?.slug,
-    organizationName: whoami.organization?.name,
-    principalType: whoami.principal?.type,
-    principalName: whoami.principal?.name,
-    principalEmail: whoami.principal?.email ?? undefined,
-    principalSlug: whoami.principal?.slug ?? undefined,
-    ...(args['data-plane-url'] ? { dataPlane: args['data-plane-url'] } : {}),
-    controlPlane,
+    api_key_env: environment,
+    organization_slug: whoami.organization?.slug,
+    organization_name: whoami.organization?.name,
+    principal_type: whoami.principal?.type,
+    principal_name: whoami.principal?.name,
+    principal_email: whoami.principal?.email ?? undefined,
+    principal_slug: whoami.principal?.slug ?? undefined,
+    api_base: args['data-plane-url'] || undefined,
+    management_api_base: controlPlane,
   });
 
   return { environment, profileName, profileAction };
@@ -365,21 +364,21 @@ async function completeServiceAccountLogin(
   };
   const created = await provisionEnvironmentServiceAccount(session, request);
 
-  const profileName = deriveServiceAccountProfileName(
+  const profileName = deriveProfileName(
     organizationSlug,
     environment,
     created.service_account.slug
   );
   activateProfile(profileName);
   updateProfile(profileName, {
-    environment,
-    organizationSlug,
-    organizationName: whoami.organization?.name,
-    principalType: 'ServiceAccount',
-    principalName: created.service_account.label,
-    principalSlug: created.service_account.slug,
-    ...(args['data-plane-url'] ? { dataPlane: args['data-plane-url'] } : {}),
-    controlPlane,
+    api_key_env: environment,
+    organization_slug: organizationSlug,
+    organization_name: whoami.organization?.name,
+    principal_type: 'ServiceAccount',
+    principal_name: created.service_account.label,
+    principal_slug: created.service_account.slug,
+    api_base: args['data-plane-url'] || undefined,
+    management_api_base: controlPlane,
   });
 
   secretSet('oauth/access-token', created.service_oauth_token, profileName);

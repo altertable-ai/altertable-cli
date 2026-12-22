@@ -4,10 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { getManagementAuthHeader, requireManagementPlane } from '@/lib/auth.ts';
-import { configSet } from '@/lib/config.ts';
 import { ConfigurationError } from '@/lib/errors.ts';
 import { storeOAuthTokens } from '@/lib/oauth-profile.ts';
-import { FROM_ENV_PSEUDOPROFILE_NAME } from '@/lib/profile-store.ts';
+import { FROM_ENV_PSEUDOPROFILE_NAME, configSet } from '@/lib/profile-store.ts';
 import { setCliContext } from '@/lib/runtime.ts';
 import { secretSet } from '@/lib/secrets.ts';
 

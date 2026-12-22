@@ -7,7 +7,7 @@ import { buildMainCommand } from '@/cli.ts';
 import { buildCompletionSpec } from '@/commands/completion/lib/spec.ts';
 import { resolveCommandSelection } from '@/lib/command-parser.ts';
 import { defineCommand } from '@/lib/command.ts';
-import { configureRunSet } from '@/lib/profile-configure-core.ts';
+import { configureProfile } from '@/lib/profile-configure.ts';
 import {
   createCliRuntime,
   getCliContext,
@@ -361,7 +361,7 @@ describe('renderAltertableUsage active context', () => {
 
     const runtime = createCliRuntime(getCliContext());
     await runWithCliRuntime(runtime, async () => {
-      await configureRunSet({ apiKey: 'atm_test', env: 'production' });
+      await configureProfile({ apiKey: 'atm_test', env: 'production' });
       setCliRuntime(runtime);
       const main = buildMainCommand();
       const selection = resolveCommandSelection(main, ['query']);

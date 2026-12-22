@@ -1,8 +1,11 @@
+import {
+  configureArgs,
+  runProfileConfigure,
+} from '@/commands/profile/lib/configure.ts';
 import { optionalProfileName } from '@/commands/profile/lib/profile.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { CliError } from '@/lib/errors.ts';
-import { configureArgs, runProfileConfigure } from '@/lib/profile-configure.ts';
-import { assertNoEnvConfigMode } from '@/lib/profile/model.ts';
+import { assertNoEnvConfigMode } from '@/lib/profile-store.ts';
 import { getCliContext } from '@/lib/runtime.ts';
 
 export const profileConfigureCommand = defineCommand({

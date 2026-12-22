@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { createExecutionContext } from '@/lib/execution-context.ts';
-import { configureRunSet } from '@/lib/profile-configure-core.ts';
+import { configureProfile } from '@/lib/profile-configure.ts';
 import { configureVerify } from '@/lib/profile-status.ts';
 import { createCliRuntime, setCliContext } from '@/lib/runtime.ts';
 import { runWithCliRuntime } from '@/test-utils/runtime.ts';
@@ -50,8 +50,8 @@ describe('configureVerify', () => {
       agent: false,
     });
     await runWithCliRuntime(runtime, async () => {
-      await configureRunSet({ apiKey: 'atm_test', env: 'prod' });
-      await configureRunSet({ user: 'brightfold_prod', password: 'secret' });
+      await configureProfile({ apiKey: 'atm_test', env: 'prod' });
+      await configureProfile({ user: 'brightfold_prod', password: 'secret' });
 
       const result = await configureVerify(
         ['management', 'lakehouse'],
@@ -83,7 +83,7 @@ describe('configureVerify', () => {
       agent: false,
     });
     await runWithCliRuntime(runtime, async () => {
-      await configureRunSet({ user: 'brightfold_prod', password: 'secret' });
+      await configureProfile({ user: 'brightfold_prod', password: 'secret' });
 
       const result = await configureVerify(
         ['lakehouse'],
@@ -113,7 +113,7 @@ describe('configureVerify', () => {
       agent: false,
     });
     await runWithCliRuntime(runtime, async () => {
-      await configureRunSet({ apiKey: 'atm_bad', env: 'prod' });
+      await configureProfile({ apiKey: 'atm_bad', env: 'prod' });
 
       const result = await configureVerify(
         ['management'],
