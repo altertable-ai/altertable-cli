@@ -16,13 +16,6 @@ import {
   executeLakehouseQuery,
   executeLakehouseQueryBytes,
 } from '@/lib/lakehouse/query.ts';
-import { getQueryColumnNames } from '@/lib/query-format.ts';
-import {
-  csvEscapeCell,
-  renderQueryCsv,
-  renderQueryJson,
-  renderQueryOutputText,
-} from '@/lib/query-output.ts';
 import { getCliRuntime, setCliContext } from '@/lib/runtime.ts';
 
 const SAMPLE_NDJSON = [
@@ -249,40 +242,24 @@ describe('buildLakehouseQueryListRequest', () => {
 });
 
 describe('buildLakehouseQueryRequest', () => {
-  test.each([
-    [undefined, 5],
-    [0, 0],
-    [25, 25],
-  ] as const)(
-    'streaming timeout precedence: request %s resolves to %s ms',
-    (readTimeoutMs, expected) => {
-      setCliContext({
-        debug: false,
-        json: false,
-        agent: false,
-        readTimeoutMs: 5,
-      });
-      const request = buildLakehouseQueryRequest(
+  test('streaming queries honor the --read-timeout flag', () => {
+    setCliContext({
+      debug: false,
+      json: false,
+      agent: false,
+      readTimeoutMs: 5,
+    });
+    expect(
+      resolveReadTimeoutMs(
         {
-          statement: 'SELECT 1',
-          ...(readTimeoutMs === undefined
-            ? {}
-            : { httpOptions: { readTimeoutMs } }),
+          ...buildLakehouseQueryRequest({ statement: 'SELECT 1' }, true),
+          url: 'https://example.com/query',
+          authorization: undefined,
         },
-        true
-      );
-      expect(
-        resolveReadTimeoutMs(
-          {
-            ...request,
-            url: 'https://example.com/query',
-            authorization: undefined,
-          },
-          0
-        )
-      ).toBe(expected);
-    }
-  );
+        0
+      )
+    ).toBe(5);
+  });
 
   test('streaming queries retain an unlimited default without a timeout override', () => {
     const request = buildLakehouseQueryRequest({ statement: 'SELECT 1' }, true);
@@ -382,48 +359,6 @@ describe('executeLakehouseQueryBytes', () => {
     const body = Buffer.concat(chunks).toString('utf8');
     expect(body).toContain('id,name');
     expect(body).toContain('1,Harbor Studio');
-  });
-});
-
-describe('query renderers', () => {
-  const parsedResult = parseLakehouseQueryResponse(SAMPLE_NDJSON);
-
-  test('human query output prints a padded table', () => {
-    const table = renderQueryOutputText(parsedResult, 'human');
-    expect(table).toContain('id');
-    expect(table).toContain('name');
-    expect(table).toContain('Harbor Studio');
-    expect(table).toContain('Juniper Labs');
-  });
-
-  test('renderQueryCsv outputs header and quoted values', () => {
-    const csv = renderQueryCsv(parsedResult);
-    expect(csv).toBe('id,name\n1,Harbor Studio\n2,Juniper Labs');
-  });
-
-  test('csvEscapeCell quotes commas, quotes, and newlines', () => {
-    expect(csvEscapeCell('say "hi"')).toBe('"say ""hi"""');
-    expect(csvEscapeCell('a,b')).toBe('"a,b"');
-    expect(csvEscapeCell('line\nbreak')).toBe('"line\nbreak"');
-  });
-
-  test('renderQueryJson pretty-prints structured output', () => {
-    const json = renderQueryJson(parsedResult);
-    const parsed = JSON.parse(json) as {
-      metadata: { statement: string };
-      rows: unknown[][];
-    };
-    expect(parsed.metadata.statement).toBe('SELECT 1');
-    expect(parsed.rows).toHaveLength(2);
-  });
-
-  test('getQueryColumnNames derives names from object rows', () => {
-    const names = getQueryColumnNames({
-      metadata: {},
-      columns: [],
-      rows: [{ id: 1, name: 'Harbor Studio' }],
-    });
-    expect(names).toEqual(['id', 'name']);
   });
 });
 

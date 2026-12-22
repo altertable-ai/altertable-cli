@@ -1,117 +1,60 @@
 import { renderManagementOutput } from '@/lib/management-output.ts';
-import { resolvePagerOptions, writePagedOutput } from '@/lib/pager.ts';
-import { parseApiJson } from '@/lib/parse-api-json.ts';
+import { writePagedOutput } from '@/lib/pager.ts';
+import type { RenderedQueryFormat } from '@/lib/query-output.ts';
 import type { OutputSink } from '@/lib/runtime.ts';
-import type { ManagementOutputFormat } from '@/lib/tabular-result.ts';
 import { span } from '@/ui/document.ts';
 import { renderDisplayText } from '@/ui/terminal/styles.ts';
 
-export type CommandOutputMode =
-  | {
-      kind: 'raw_api';
-      body: string;
-      humanFormatter?: (data: unknown) => string;
-    }
+/** What a command reports: data for `--json`, and text for people. */
+export type CommandOutput =
   | {
       kind: 'normalized';
       data: unknown;
       humanText: string;
-      metadataLines?: string[];
+      metadataLines?: readonly string[];
       pageHumanText?: boolean;
     }
-  | { kind: 'human'; text: string }
-  | {
-      kind: 'tabular';
-      body: string;
-      format?: ManagementOutputFormat;
-      humanFormatter?: (data: unknown) => string;
-    }
-  | { kind: 'deleted'; message: string; id?: string }
-  | { kind: 'ack'; data: Record<string, unknown>; metadataMessage: string };
+  /** A confirmation. People see it on stderr, so stdout stays empty. */
+  | { kind: 'ack'; data: Record<string, unknown>; metadataMessage: string }
+  /** An API response: the exact body for `--json`, a table for people. */
+  | { kind: 'tabular'; body: string; format?: RenderedQueryFormat };
 
 export async function writeCommandOutput(
-  mode: CommandOutputMode,
+  output: CommandOutput,
   sink: OutputSink
 ): Promise<void> {
-  const json = sink.json;
-
-  if (mode.kind === 'deleted') {
-    if (json) {
-      sink.writeJson({
-        deleted: true,
-        ...(mode.id !== undefined ? { id: mode.id } : {}),
-      });
-      return;
-    }
-    sink.writeHuman(mode.message);
-    return;
-  }
-
-  if (mode.kind === 'human') {
-    if (json) {
-      sink.writeJson({ text: mode.text });
-      return;
-    }
-    sink.writeHuman(mode.text);
-    return;
-  }
-
-  if (mode.kind === 'normalized') {
-    if (json) {
-      sink.writeJson(mode.data);
-      return;
-    }
-    if (mode.pageHumanText) {
-      await writePagedOutput(mode.humanText, resolvePagerOptions(), sink);
+  if (sink.json) {
+    if (output.kind === 'tabular') {
+      sink.writeRaw(output.body);
     } else {
-      sink.writeHuman(mode.humanText);
-    }
-    if (mode.metadataLines !== undefined && mode.metadataLines.length > 0) {
-      sink.writeMetadata(mode.metadataLines);
+      sink.writeJson(output.data);
     }
     return;
   }
 
-  if (mode.kind === 'ack') {
-    if (json) {
-      sink.writeJson(mode.data);
+  switch (output.kind) {
+    case 'normalized':
+      if (output.pageHumanText) {
+        await writePagedOutput(output.humanText, sink);
+      } else {
+        sink.writeHuman(output.humanText);
+      }
+      if (output.metadataLines?.length) {
+        sink.writeMetadata([...output.metadataLines]);
+      }
       return;
-    }
-    sink.writeMetadata([
-      renderDisplayText([span(mode.metadataMessage, 'subtle')]),
-    ]);
-    return;
-  }
-
-  if (mode.kind === 'raw_api') {
-    if (json) {
-      sink.writeRaw(mode.body);
+    case 'ack':
+      sink.writeMetadata([
+        renderDisplayText([span(output.metadataMessage, 'subtle')]),
+      ]);
       return;
+    case 'tabular': {
+      const text = renderManagementOutput(output.body, output.format);
+      if (output.format === undefined) {
+        await writePagedOutput(text, sink);
+      } else {
+        sink.writeHuman(text);
+      }
     }
-    if (mode.humanFormatter) {
-      sink.writeHuman(mode.humanFormatter(parseApiJson(mode.body)));
-      return;
-    }
-    sink.writeRaw(mode.body);
-    return;
-  }
-
-  if (mode.kind === 'tabular') {
-    if (json) {
-      sink.writeRaw(mode.body);
-      return;
-    }
-    if (mode.humanFormatter) {
-      sink.writeHuman(mode.humanFormatter(parseApiJson(mode.body)));
-      return;
-    }
-    const format = mode.format ?? 'table';
-    const output = renderManagementOutput(mode.body, format);
-    if (format === 'table') {
-      await writePagedOutput(output, resolvePagerOptions(), sink);
-      return;
-    }
-    sink.writeHuman(output);
-    return;
   }
 }

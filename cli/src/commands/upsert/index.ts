@@ -1,7 +1,5 @@
-import { upsertArgs } from '@/commands/upsert/lib/args.ts';
-import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
-import { sendLakehouseFile } from '@/lib/lakehouse/file.ts';
+import { lakehouseFileArgs, sendLakehouseFile } from '@/lib/lakehouse/file.ts';
 
 export const upsertCommand = defineCommand({
   metadata: {
@@ -12,7 +10,14 @@ export const upsertCommand = defineCommand({
       'altertable upsert users.csv --to analytics.main.users --key id',
     ],
   },
-  args: upsertArgs,
+  args: {
+    ...lakehouseFileArgs,
+    key: {
+      type: 'string',
+      description: 'Column name used to match existing rows',
+      required: true,
+    },
+  },
   async run({ args, execution, sink }) {
     const body = await sendLakehouseFile(
       {
@@ -24,6 +29,6 @@ export const upsertCommand = defineCommand({
       },
       execution
     );
-    await writeCommandOutput({ kind: 'raw_api', body }, sink);
+    sink.writeRaw(body);
   },
 });

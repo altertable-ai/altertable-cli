@@ -4,10 +4,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { NetworkError, getCliExitCode } from '@/lib/errors.ts';
-import { writeQueryDestination } from '@/lib/query-destination.ts';
+import { writeQueryStream } from '@/lib/query-destination.ts';
 import { createCliRuntime } from '@/lib/runtime.ts';
 
-describe('writeQueryDestination', () => {
+const { output: sink } = createCliRuntime({
+  debug: false,
+  json: false,
+  agent: false,
+});
+
+describe('writeQueryStream', () => {
   test('writes opaque stdout bytes without UTF-8 round-trip or trailing newline', async () => {
     const runtime = createCliRuntime({
       debug: false,
@@ -27,7 +33,7 @@ describe('writeQueryDestination', () => {
       },
     });
 
-    await writeQueryDestination(stream, { sink: runtime.output });
+    await writeQueryStream(stream, { sink: runtime.output });
 
     expect(written).toHaveLength(1);
     expect(written[0]).toEqual(parquetLike);
@@ -45,7 +51,7 @@ describe('writeQueryDestination', () => {
         },
       });
 
-      await writeQueryDestination(stream, { outputPath: path });
+      await writeQueryStream(stream, { outputPath: path, sink });
       expect(new Uint8Array(readFileSync(path))).toEqual(parquetLike);
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -77,7 +83,7 @@ describe('writeQueryDestination', () => {
       },
     });
 
-    await writeQueryDestination(stream, { sink: runtime.output });
+    await writeQueryStream(stream, { sink: runtime.output });
 
     expect(written).toHaveLength(chunks.length);
     expect(written).toEqual(chunks);
@@ -101,7 +107,7 @@ describe('writeQueryDestination', () => {
         },
       });
 
-      await writeQueryDestination(stream, { outputPath: path });
+      await writeQueryStream(stream, { outputPath: path, sink });
       expect(new Uint8Array(readFileSync(path))).toEqual(
         new Uint8Array([0x50, 0x41, 0x52, 0x31, 0x00, 0xff])
       );
@@ -138,7 +144,7 @@ describe('writeQueryDestination', () => {
       });
       let failure: unknown;
       try {
-        await writeQueryDestination(stream, { sink: runtime.output });
+        await writeQueryStream(stream, { sink: runtime.output });
       } catch (error) {
         failure = error;
       }
@@ -161,8 +167,9 @@ describe('writeQueryDestination', () => {
     });
     let failure: unknown;
     try {
-      await writeQueryDestination(stream, {
+      await writeQueryStream(stream, {
         outputPath: join(dir, 'missing', 'out.csv'),
+        sink,
       });
     } catch (error) {
       failure = error;
@@ -207,7 +214,7 @@ describe('writeQueryDestination', () => {
       });
       let failure: unknown;
       try {
-        await writeQueryDestination(stream, { outputPath: file.name });
+        await writeQueryStream(stream, { outputPath: file.name, sink });
       } catch (error) {
         failure = error;
       } finally {

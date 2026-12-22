@@ -1,9 +1,11 @@
-import { schemaArgs } from '@/commands/schema/lib/args.ts';
 import { buildSchemaTreeView } from '@/commands/schema/lib/views.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { executeLakehouseQuery } from '@/lib/lakehouse/query.ts';
 import { writePagedOutput } from '@/lib/pager.ts';
-import { parseQueryOutputOptions } from '@/lib/query-output-args.ts';
+import {
+  parseQueryOutputOptions,
+  queryPagerArgs,
+} from '@/lib/query-output-args.ts';
 import { writeQueryOutput } from '@/lib/query-output.ts';
 import { renderTreeText } from '@/ui/renderers/terminal.ts';
 
@@ -17,29 +19,41 @@ export const schemaCommand = defineCommand({
       'altertable schema analytics --json',
     ],
   },
-  args: schemaArgs,
+  args: {
+    catalog: {
+      type: 'positional',
+      description: 'Catalog name',
+      required: true,
+    },
+    format: {
+      type: 'enum',
+      description: 'Serialized output format; use global --json for JSON',
+      options: ['csv', 'markdown'],
+    },
+    ...queryPagerArgs,
+  },
   async run({ args, explicitOptions, execution, sink }) {
-    const catalog = args.catalog;
+    const { catalog, format } = args;
     const output = parseQueryOutputOptions(args, {
       agent: execution.cli.agent,
       explicitOptions,
     });
-    const queryInput = {
-      statement: buildSchemaStatement(catalog),
-    };
     const result = await executeLakehouseQuery(
-      queryInput,
+      { statement: buildSchemaStatement(catalog) },
       execution,
       !sink.json
     );
-    if (output.format !== 'human' || sink.json) {
-      await writeQueryOutput(result, sink, output);
+    if (format || sink.json) {
+      await writeQueryOutput(result, sink, {
+        ...output,
+        format: format ?? 'human',
+      });
       return;
     }
     await writePagedOutput(
       renderTreeText(buildSchemaTreeView(result, catalog)),
-      output.pagerOptions,
-      sink
+      sink,
+      output.pagerMode
     );
   },
 });

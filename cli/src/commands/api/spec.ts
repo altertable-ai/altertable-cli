@@ -1,7 +1,8 @@
-import { writeCommandOutput } from '@/lib/command-output.ts';
+import {
+  getOpenapiSpecJson,
+  getOpenapiSpecYaml,
+} from '@/commands/api/lib/openapi-spec.ts';
 import { defineCommand } from '@/lib/command.ts';
-import { getOpenapiSpecJson, getOpenapiSpecYaml } from '@/lib/openapi-spec.ts';
-import type { OutputSink } from '@/lib/runtime.ts';
 
 export const apiSpecCommand = defineCommand({
   metadata: {
@@ -10,16 +11,11 @@ export const apiSpecCommand = defineCommand({
       'Print the bundled management OpenAPI specification (YAML by default; JSON with --json).',
     examples: ['altertable api spec', 'altertable api spec --json'],
   },
-  async run({ sink }) {
-    await runApiSpecCommand(sink);
+  run({ sink }) {
+    if (sink.json) {
+      sink.writeRaw(getOpenapiSpecJson());
+    } else {
+      sink.writeHuman(getOpenapiSpecYaml());
+    }
   },
 });
-
-async function runApiSpecCommand(sink: OutputSink): Promise<void> {
-  await writeCommandOutput(
-    sink.json
-      ? { kind: 'raw_api', body: getOpenapiSpecJson() }
-      : { kind: 'human', text: getOpenapiSpecYaml() },
-    sink
-  );
-}

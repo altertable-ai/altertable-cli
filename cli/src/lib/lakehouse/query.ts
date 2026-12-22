@@ -10,7 +10,10 @@ import {
   type LakehouseQueryResult,
 } from '@/lib/lakehouse-ndjson.ts';
 
-export type LakehouseApiQueryFormat = 'csv' | 'jsonl' | 'parquet';
+/** Encodings the server produces itself. */
+export const LAKEHOUSE_API_QUERY_FORMATS = ['csv', 'jsonl', 'parquet'] as const;
+export type LakehouseApiQueryFormat =
+  (typeof LAKEHOUSE_API_QUERY_FORMATS)[number];
 
 export type LakehouseQueryInput = {
   statement: string;
@@ -22,7 +25,6 @@ export type LakehouseQueryInput = {
   catalog?: string;
   schema?: string;
   timezone?: string;
-  httpOptions?: { readTimeoutMs?: number };
 };
 
 function buildQueryPayload(input: LakehouseQueryInput): Record<string, string> {
@@ -48,7 +50,6 @@ export function buildLakehouseQueryRequest(
     endpoint: '/query',
     json: buildQueryPayload(input),
     ...(streaming ? { retry: false } : {}),
-    ...input.httpOptions,
   };
 }
 

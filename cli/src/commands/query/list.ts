@@ -19,10 +19,7 @@ export const queryListCommand = defineCommand({
       !sink.json &&
       extractManagementRows(parseApiJson(response)).length === 0
     ) {
-      await writeCommandOutput(
-        { kind: 'human', text: 'No running queries.' },
-        sink
-      );
+      sink.writeHuman('No running queries.');
       return;
     }
     await writeCommandOutput({ kind: 'tabular', body: response }, sink);

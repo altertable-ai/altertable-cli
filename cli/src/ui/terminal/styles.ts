@@ -206,6 +206,7 @@ function getGraphemeDisplayWidth(grapheme: string): number {
 }
 
 function getPlainTextDisplayWidth(text: string): number {
+  if (/^[\x20-\x7e]*$/.test(text)) return text.length;
   let width = 0;
   for (const { segment } of graphemeSegmenter.segment(text)) {
     width += getGraphemeDisplayWidth(segment);
@@ -300,6 +301,34 @@ export function truncateTerminalText(text: string, maxWidth?: number): string {
       : '';
 
   return result + TERMINAL_ELLIPSIS + closeOpenStyle + closeOpenLink;
+}
+
+/** Shortens unstyled text, keeping as much of both ends as fits. */
+export function truncateTerminalTextMiddle(
+  text: string,
+  maxWidth: number
+): string {
+  if (getVisibleTextWidth(text) <= maxWidth) return text;
+  const graphemes = Array.from(
+    graphemeSegmenter.segment(text),
+    ({ segment }) => segment
+  );
+  const available = Math.max(0, maxWidth - TERMINAL_ELLIPSIS.length);
+  const start = takeGraphemes(graphemes, Math.ceil(available / 2));
+  const end = takeGraphemes(graphemes.toReversed(), Math.floor(available / 2));
+  return [...start, TERMINAL_ELLIPSIS, ...end.toReversed()].join('');
+}
+
+function takeGraphemes(
+  graphemes: readonly string[],
+  maxWidth: number
+): string[] {
+  let width = 0;
+  const end = graphemes.findIndex(grapheme => {
+    width += getGraphemeDisplayWidth(grapheme);
+    return width > maxWidth;
+  });
+  return end === -1 ? [...graphemes] : graphemes.slice(0, end);
 }
 
 function applyTerminalStyle(style: TerminalStyle, text: string): string {

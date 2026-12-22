@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 
-import type { CatalogRow } from '@/lib/management/model.ts';
 import {
   formatCatalogsSummary,
   formatCatalogsTable,
-} from '@/lib/management/render.ts';
+} from '@/commands/catalogs/lib/views.ts';
+import type { CatalogRow } from '@/lib/management/catalogs.ts';
 
 const sampleRows: CatalogRow[] = [
   {
@@ -43,13 +43,12 @@ describe('formatCatalogsTable', () => {
 });
 
 describe('formatCatalogsSummary', () => {
-  test('returns null for an empty list', () => {
-    expect(formatCatalogsSummary([])).toBeNull();
-  });
-
   test('summarizes database and connection counts', () => {
     expect(formatCatalogsSummary(sampleRows)).toBe(
       '2 catalogs · 1 database · 1 connection'
+    );
+    expect(formatCatalogsSummary(sampleRows.slice(0, 1))).toBe(
+      '1 catalog · 1 database'
     );
   });
 });

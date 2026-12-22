@@ -1,8 +1,7 @@
-import { buildCatalogCreateRequest } from '@/commands/catalogs/lib/requests.ts';
 import { requireManagementPlane } from '@/lib/auth.ts';
-import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { sendHttp } from '@/lib/http-request.ts';
+import { parseApiJson } from '@/lib/parse-api-json.ts';
 
 export const catalogsCreateCommand = defineCommand({
   metadata: {
@@ -21,25 +20,25 @@ export const catalogsCreateCommand = defineCommand({
     const env = requireManagementPlane(execution.profile, {
       requirement: 'Creating a catalog requires the management API',
     });
-    const name = args.name;
+    const { name } = args;
     const response = await sendHttp(
-      buildCatalogCreateRequest(env, name),
+      {
+        plane: 'management',
+        method: 'POST',
+        endpoint: `/environments/${env}/databases`,
+        json: { name, engine: 'altertable' },
+      },
       execution
     );
-    await writeCommandOutput(
-      {
-        kind: 'raw_api',
-        body: response,
-        humanFormatter(data) {
-          const parsed = data as {
-            database?: { slug?: string; name?: string; engine?: string };
-            connection?: { slug?: string; name?: string; engine?: string };
-          };
-          const catalog = parsed.database ?? parsed.connection;
-          return `Created catalog "${catalog?.name ?? name}" (slug: ${catalog?.slug ?? ''}, engine: ${catalog?.engine ?? 'altertable'}, environment: ${env}).`;
-        },
-      },
-      sink
+    if (sink.json) {
+      sink.writeRaw(response);
+      return;
+    }
+    const { database } = parseApiJson(response) as {
+      database?: { slug?: string; name?: string; engine?: string };
+    };
+    sink.writeHuman(
+      `Created catalog "${database?.name ?? name}" (slug: ${database?.slug ?? ''}, engine: ${database?.engine ?? 'altertable'}, environment: ${env}).`
     );
   },
 });

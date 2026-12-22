@@ -1,4 +1,3 @@
-import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { sendHttp } from '@/lib/http-request.ts';
 import { buildLakehouseQueryShowRequest } from '@/lib/lakehouse/query.ts';
@@ -20,6 +19,6 @@ export const queryShowCommand = defineCommand({
       buildLakehouseQueryShowRequest(args['query-id']),
       execution
     );
-    await writeCommandOutput({ kind: 'raw_api', body: response }, sink);
+    sink.writeRaw(response);
   },
 });

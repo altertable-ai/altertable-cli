@@ -1,7 +1,14 @@
 import type { ExecutionContext } from '@/lib/execution-context.ts';
 import { sendHttp } from '@/lib/http-request.ts';
-import type { CatalogRow } from '@/lib/management/model.ts';
 import { parseApiJson } from '@/lib/parse-api-json.ts';
+
+export type CatalogRow = {
+  type: 'database' | 'connection';
+  name: string;
+  slug: string;
+  engine: string;
+  catalog: string;
+};
 
 type CatalogSummary = {
   name?: string;

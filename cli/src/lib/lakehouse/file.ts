@@ -1,22 +1,50 @@
 import { statSync } from 'node:fs';
+import { extname } from 'node:path';
 
+import { defineArguments } from '@/lib/command.ts';
 import { CliError } from '@/lib/errors.ts';
 import type { ExecutionContext } from '@/lib/execution-context.ts';
 import { sendHttp } from '@/lib/http-request.ts';
-import {
-  parseLakehouseFileContentType,
-  parseLakehouseTarget,
-} from '@/lib/lakehouse/args.ts';
+import { parseLakehouseTarget } from '@/lib/lakehouse/target.ts';
 import {
   createUploadProgressReporter,
   shouldShowProgress,
 } from '@/lib/progress.ts';
 
+const CONTENT_TYPES = {
+  csv: 'text/csv',
+  json: 'application/json',
+  parquet: 'application/vnd.apache.parquet',
+} as const;
+
+type LakehouseFileFormat = keyof typeof CONTENT_TYPES;
+
+const FILE_FORMATS = Object.keys(CONTENT_TYPES) as LakehouseFileFormat[];
+
+export const lakehouseFileArgs = defineArguments({
+  file: {
+    type: 'positional',
+    description: 'Local file to upload',
+    required: true,
+    completion: 'file',
+  },
+  to: {
+    type: 'string',
+    description: 'Destination as catalog.schema.table',
+    required: true,
+  },
+  format: {
+    type: 'enum',
+    description: 'Input format; inferred from the filename when omitted',
+    options: FILE_FORMATS,
+  },
+});
+
 type LakehouseFileRequest = {
   endpoint: '/upload' | '/upsert';
   filePath: string;
   target: string;
-  format: string | undefined;
+  format: LakehouseFileFormat | undefined;
   /** Query parameters specific to the endpoint. */
   params: Record<string, string>;
 };
@@ -31,7 +59,7 @@ export async function sendLakehouseFile(
     ...parseLakehouseTarget(target),
     ...params,
   });
-  const contentType = parseLakehouseFileContentType(format, filePath);
+  const contentType = CONTENT_TYPES[format ?? inferFileFormat(filePath)];
   const file = Bun.file(filePath);
   const progress =
     fileSizeBytes > 0 && shouldShowProgress()
@@ -59,6 +87,17 @@ function getFileSizeBytes(filePath: string): number {
   const stats = statSync(filePath, { throwIfNoEntry: false });
   if (!stats?.isFile()) throw new CliError(`File not found: ${filePath}`);
   return stats.size;
+}
+
+function inferFileFormat(filePath: string): LakehouseFileFormat {
+  const extension = extname(filePath).slice(1).toLowerCase();
+  const format = FILE_FORMATS.find(candidate => candidate === extension);
+  if (!format) {
+    throw new CliError(
+      'Could not infer the input format. Use a .csv, .json, or .parquet filename, or pass --format.'
+    );
+  }
+  return format;
 }
 
 function byteCounter(

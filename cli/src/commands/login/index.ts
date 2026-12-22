@@ -5,9 +5,11 @@ import {
 } from '@/lib/command.ts';
 import { resolveManagementApiRoot } from '@/lib/config.ts';
 import { assertRetrieved, ConfigurationError } from '@/lib/errors.ts';
-import type { WhoamiResponse } from '@/lib/management/model.ts';
-import { formatWhoamiPrincipalLine } from '@/lib/management/render.ts';
 import { sendManagementRequest } from '@/lib/management/request.ts';
+import {
+  formatWhoamiPrincipalLine,
+  type WhoamiResponse,
+} from '@/lib/management/whoami.ts';
 import { runLoginFlow, type TokenResponse } from '@/lib/oauth-flow.ts';
 import { storeOAuthTokens } from '@/lib/oauth-profile.ts';
 import {

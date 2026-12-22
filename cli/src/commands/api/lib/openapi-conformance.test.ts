@@ -3,9 +3,10 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { executeApiHttp, resolveApiHttp } from '@/commands/api/lib/http.ts';
+import { buildApiRequest } from '@/commands/api/lib/request.ts';
 import { OPENAPI_OPERATIONS } from '@/generated/openapi-operations.ts';
 import { createExecutionContext } from '@/lib/execution-context.ts';
+import { sendHttp } from '@/lib/http-request.ts';
 import { encodeManagementEndpoint } from '@/lib/management/request.ts';
 import { getCliRuntime, setCliContext } from '@/lib/runtime.ts';
 
@@ -50,7 +51,7 @@ describe('openapi HTTP conformance', () => {
     expect(OPENAPI_OPERATIONS.length).toBe(40);
   });
 
-  test('every operation is reachable via executeApiHttp', async () => {
+  test('every operation is reachable through the api command request', async () => {
     const mocks = OPENAPI_OPERATIONS.map(operation => {
       const endpoint = substituteOpenapiPath(operation.path);
       const encodedPath = encodeManagementEndpoint(endpoint);
@@ -67,18 +68,12 @@ describe('openapi HTTP conformance', () => {
 
     for (const operation of OPENAPI_OPERATIONS) {
       const endpoint = substituteOpenapiPath(operation.path);
-      const bodyFields =
-        operation.method === 'POST' ||
-        operation.method === 'PATCH' ||
-        operation.method === 'PUT'
-          ? { rawFields: ['label=default'] }
-          : {};
-
-      await executeApiHttp(
-        resolveApiHttp({
+      const takesBody = !['GET', 'DELETE'].includes(operation.method);
+      await sendHttp(
+        buildApiRequest({
           method: operation.method,
           endpoint,
-          ...bodyFields,
+          'raw-field': takesBody ? ['label=default'] : [],
         }),
         execution
       );

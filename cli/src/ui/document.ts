@@ -71,6 +71,19 @@ export type DisplayTable<Row = unknown> = {
   options?: DisplayTableOptions<Row>;
 };
 
+export type TreeNode = {
+  label: DisplayText;
+  children?: readonly TreeNode[];
+  /** Shown in place of missing children. */
+  emptyLabel?: DisplayText;
+};
+
+export type TreeView = {
+  title?: DisplayText;
+  children: readonly TreeNode[];
+  emptyLabel?: DisplayText;
+};
+
 export function rows(
   rows: readonly DisplayRow[],
   labelWidth?: number

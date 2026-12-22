@@ -16,8 +16,10 @@ import {
   type LakehouseRow,
 } from '@/lib/lakehouse-ndjson.ts';
 import { buildLakehouseVerifyRequest } from '@/lib/lakehouse/query.ts';
-import { parseWhoamiResponse } from '@/lib/management/model.ts';
-import { formatWhoamiPrincipalLine } from '@/lib/management/render.ts';
+import {
+  formatWhoamiPrincipalLine,
+  parseWhoamiResponse,
+} from '@/lib/management/whoami.ts';
 import { envConfigMode } from '@/lib/profile-store.ts';
 import {
   detectConfiguredProfileAuth,

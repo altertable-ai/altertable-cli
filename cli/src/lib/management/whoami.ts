@@ -58,10 +58,13 @@ export function parseWhoamiResponse(body: string): WhoamiResponse {
   return data as WhoamiResponse;
 }
 
-export type CatalogRow = {
-  type: string;
-  name: string;
-  slug: string;
-  engine: string;
-  catalog: string;
-};
+export function formatWhoamiPrincipalLine({
+  principal,
+}: Pick<WhoamiResponse, 'principal'>): string {
+  if (principal.type === 'ServiceAccount') {
+    return `Service account: ${principal.name} (${principal.slug ?? ''})`;
+  }
+  return principal.email
+    ? `User: ${principal.name} <${principal.email}>`
+    : `User: ${principal.name}`;
+}

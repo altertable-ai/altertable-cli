@@ -7,7 +7,6 @@ describe('parseQueryOutputOptions', () => {
   test('composes explicit query presentation settings', () => {
     const options = parseQueryOutputOptions(
       {
-        format: 'markdown',
         layout: 'line',
         columns: 'id, name',
         'max-width': '24',
@@ -20,22 +19,12 @@ describe('parseQueryOutputOptions', () => {
     );
 
     expect(options).toMatchObject({
-      format: 'markdown',
       displayOptions: {
         layout: 'line',
         columns: ['id', 'name'],
         maxColumnWidth: 24,
       },
-      pagerOptions: { mode: 'never' },
-    });
-  });
-
-  test('derives machine-readable output from agent context', () => {
-    expect(
-      parseQueryOutputOptions({}, { agent: true, explicitOptions: new Set() })
-    ).toMatchObject({
-      format: 'human',
-      pagerOptions: { mode: 'never' },
+      pagerMode: 'never',
     });
   });
 

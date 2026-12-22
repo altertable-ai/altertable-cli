@@ -2,7 +2,6 @@ import { configFile, kvGet } from '@/lib/config-files.ts';
 import { readEnv } from '@/lib/env.ts';
 import { configGet } from '@/lib/profile-store.ts';
 import { assertAllowedApiBase } from '@/lib/url-policy.ts';
-import { isQueryLayout, type QueryLayout } from '@/ui/layouts/query.ts';
 
 export const DEFAULT_DATA_PLANE_URL = 'https://api.altertable.ai';
 export const DEFAULT_CONTROL_PLANE_URL = 'https://app.altertable.ai';
@@ -44,6 +43,7 @@ export function resolveOAuthBase(profileName: string): string {
 }
 
 export const MIN_QUERY_MAX_COLUMN_WIDTH = 8;
+export const DEFAULT_QUERY_MAX_COLUMN_WIDTH = 32;
 
 export function parseQueryMaxColumnWidth(value: string): number | undefined {
   const width = Number(value);
@@ -54,19 +54,25 @@ export function parseQueryMaxColumnWidth(value: string): number | undefined {
     : undefined;
 }
 
-export function getQueryDefaultMaxColumnWidth(): number | undefined {
-  return parseQueryMaxColumnWidth(configGetGlobal('query_max_width'));
+export function queryDefaultMaxColumnWidth(): number {
+  return (
+    parseQueryMaxColumnWidth(configGetGlobal('query_max_width')) ??
+    DEFAULT_QUERY_MAX_COLUMN_WIDTH
+  );
 }
 
-export function getQueryDefaultLayout(): QueryLayout | undefined {
+export const QUERY_LAYOUTS = ['auto', 'table', 'line'] as const;
+export type QueryLayout = (typeof QUERY_LAYOUTS)[number];
+
+export function queryDefaultLayout(): QueryLayout {
   const value = configGetGlobal('query_layout');
-  return isQueryLayout(value) ? value : undefined;
+  return QUERY_LAYOUTS.find(layout => layout === value) ?? 'auto';
 }
 
 export const PAGER_MODES = ['auto', 'always', 'never'] as const;
 export type PagerMode = (typeof PAGER_MODES)[number];
 
-export function getQueryDefaultPager(): PagerMode | undefined {
+export function queryDefaultPager(): PagerMode {
   const value = configGetGlobal('query_pager');
-  return PAGER_MODES.find(mode => mode === value);
+  return PAGER_MODES.find(mode => mode === value) ?? 'auto';
 }

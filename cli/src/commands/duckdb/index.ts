@@ -10,8 +10,10 @@ import { defineCommand } from '@/lib/command.ts';
 import { readEnv } from '@/lib/env.ts';
 import { ConfigurationError } from '@/lib/errors.ts';
 import type { ExecutionContext } from '@/lib/execution-context.ts';
-import { fetchManagementCatalogRows } from '@/lib/management/catalogs.ts';
-import type { CatalogRow } from '@/lib/management/model.ts';
+import {
+  fetchManagementCatalogRows,
+  type CatalogRow,
+} from '@/lib/management/catalogs.ts';
 import {
   configureVerify,
   type ConfigureAuthPlane,

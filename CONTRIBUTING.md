@@ -47,7 +47,7 @@ Use these boundaries when adding or changing commands:
 - `cli/src/lib/http-request.ts` owns plane-aware HTTP transport. Do not build management/lakehouse URLs in commands.
 - Request builders should return data structures. They should not perform transport as a side effect.
 - Keep request descriptions declarative so a future dry-run mode can inspect them without performing I/O.
-- Presentation should return `CommandOutputMode` or write through the command output sink. Avoid mixing transport, parsing, and terminal output in the same function.
+- Presentation should return `CommandOutput` or write through the command output sink. Avoid mixing transport, parsing, and terminal output in the same function.
 - Declare the exported command immediately after imports, then place its helpers and types below it so reviewers see the public shape first.
 - Define commands and argument schemas through `cli/src/lib/command.ts`; its descriptor-backed parser is the runtime contract.
 - Derive related argument schemas from one shared definition instead of repeating flags and descriptions.

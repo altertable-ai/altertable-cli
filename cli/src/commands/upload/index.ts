@@ -1,7 +1,5 @@
-import { uploadArgs } from '@/commands/upload/lib/args.ts';
-import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
-import { sendLakehouseFile } from '@/lib/lakehouse/file.ts';
+import { lakehouseFileArgs, sendLakehouseFile } from '@/lib/lakehouse/file.ts';
 
 export const uploadCommand = defineCommand({
   metadata: {
@@ -13,7 +11,15 @@ export const uploadCommand = defineCommand({
       'altertable upload orders.parquet --to analytics.main.orders --mode overwrite',
     ],
   },
-  args: uploadArgs,
+  args: {
+    ...lakehouseFileArgs,
+    mode: {
+      type: 'enum',
+      description: 'create, append, or overwrite',
+      default: 'create',
+      options: ['create', 'append', 'overwrite'],
+    },
+  },
   async run({ args, execution, sink }) {
     const body = await sendLakehouseFile(
       {
@@ -25,6 +31,6 @@ export const uploadCommand = defineCommand({
       },
       execution
     );
-    await writeCommandOutput({ kind: 'raw_api', body }, sink);
+    sink.writeRaw(body);
   },
 });

@@ -1,16 +1,11 @@
 import {
-  apiOperationDetails,
-  apiOperationsJson,
-  apiRouteRows,
-} from '@/commands/api/lib/model.ts';
-import {
-  formatApiOperationDetails,
+  findApiOperation,
+  formatApiOperation,
   formatApiRoutes,
-} from '@/commands/api/lib/render.ts';
-import { nonEmptyString } from '@/lib/args.ts';
+} from '@/commands/api/lib/operations.ts';
+import { OPENAPI_OPERATIONS } from '@/generated/openapi-operations.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
-import type { OutputSink } from '@/lib/runtime.ts';
 
 export const apiRouteCommand = defineCommand({
   metadata: {
@@ -27,7 +22,27 @@ export const apiRouteCommand = defineCommand({
     },
   },
   async run({ args, sink }) {
-    await runApiRoutesCommand(sink, nonEmptyString(args.operation));
+    if (args.operation) {
+      const operation = findApiOperation(args.operation);
+      await writeCommandOutput(
+        {
+          kind: 'normalized',
+          data: operation,
+          humanText: formatApiOperation(operation),
+        },
+        sink
+      );
+      return;
+    }
+    await writeCommandOutput(
+      {
+        kind: 'normalized',
+        data: OPENAPI_OPERATIONS,
+        humanText: formatApiRoutes(),
+        pageHumanText: true,
+      },
+      sink
+    );
   },
 });
 
@@ -39,25 +54,3 @@ export const apiRoutesCommand = defineCommand({
     description: 'Alias for altertable api route.',
   },
 });
-
-async function runApiRoutesCommand(
-  sink: OutputSink,
-  operationId?: string
-): Promise<void> {
-  const operation = operationId ? apiOperationDetails(operationId) : undefined;
-  await writeCommandOutput(
-    operation
-      ? {
-          kind: 'normalized',
-          data: operation,
-          humanText: formatApiOperationDetails(operation),
-        }
-      : {
-          kind: 'normalized',
-          data: apiOperationsJson(),
-          humanText: formatApiRoutes(apiRouteRows()),
-          pageHumanText: true,
-        },
-    sink
-  );
-}

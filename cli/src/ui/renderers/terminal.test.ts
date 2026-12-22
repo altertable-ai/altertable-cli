@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 
-import { renderTree } from '@/ui/renderers/terminal.ts';
+import { renderTreeText } from '@/ui/renderers/terminal.ts';
 
 describe('tree layout', () => {
   test('renders nested tree branches', () => {
     expect(
-      renderTree({
+      renderTreeText({
         title: 'Catalog',
         children: [
           {
@@ -18,26 +18,28 @@ describe('tree layout', () => {
           { label: 'scratch' },
         ],
       })
-    ).toEqual([
-      'Catalog',
-      '├── main',
-      '│   ├── users',
-      '│   └── events',
-      '│       └── id',
-      '└── scratch',
-    ]);
+    ).toBe(
+      [
+        'Catalog',
+        '├── main',
+        '│   ├── users',
+        '│   └── events',
+        '│       └── id',
+        '└── scratch',
+      ].join('\n')
+    );
   });
 
   test('renders empty root and empty children labels', () => {
     expect(
-      renderTree({
+      renderTreeText({
         children: [{ label: 'main', emptyLabel: '<no table>' }],
         emptyLabel: '<no schema>',
       })
-    ).toEqual(['└── main', '    └── <no table>']);
+    ).toBe(['└── main', '    └── <no table>'].join('\n'));
 
-    expect(renderTree({ children: [], emptyLabel: '<no schema>' })).toEqual([
-      '└── <no schema>',
-    ]);
+    expect(renderTreeText({ children: [], emptyLabel: '<no schema>' })).toBe(
+      '└── <no schema>'
+    );
   });
 });

@@ -962,7 +962,7 @@ describe('release infrastructure wiring', () => {
       await readFile(join(repositoryRoot, 'cli/package.json'), 'utf8')
     ) as { dependencies: Record<string, string>; engines: { bun: string } };
     const openapiSpec = await readFile(
-      join(repositoryRoot, 'cli/src/lib/openapi-spec.ts'),
+      join(repositoryRoot, 'cli/src/commands/api/lib/openapi-spec.ts'),
       'utf8'
     );
 
