@@ -1,16 +1,13 @@
 #!/usr/bin/env bun
+import { existsSync } from 'node:fs';
+
 import { buildTopLevelCommands } from '@/commands/index.ts';
-import {
-  getCliContext,
-  getBootstrapCliContext,
-  isJsonOutput,
-  setCliContext,
-} from '@/context.ts';
 import {
   executeCommand,
   resolveCommandSelection,
 } from '@/lib/command-parser.ts';
 import { defineArguments, defineCommand, type Command } from '@/lib/command.ts';
+import { configFile } from '@/lib/config-files.ts';
 import { validateEnvironment } from '@/lib/env.ts';
 import {
   CliError,
@@ -23,7 +20,8 @@ import {
   mergeGlobalFlagsFromArgs,
   parseGlobalOutputFlags,
 } from '@/lib/global-flags.ts';
-import { createCliRuntime, setCliRuntime } from '@/lib/runtime.ts';
+import { profilesDir, resolveProfileReference } from '@/lib/profile-store.ts';
+import { getCliContext, isJsonOutput, setCliContext } from '@/lib/runtime.ts';
 import { maybeShowUpdateNotice } from '@/lib/updater.ts';
 import { showAltertableUsage, showCommandExamples } from '@/lib/usage.ts';
 import {
@@ -31,7 +29,6 @@ import {
   renderCliErrorDetails,
   renderCliErrorJson,
 } from '@/ui/error.ts';
-import { applyTerminalColorFromContext } from '@/ui/terminal/styles.ts';
 import { VERSION } from '@/version.ts';
 
 const ROOT_ARGS = defineArguments({
@@ -118,7 +115,12 @@ export function buildMainCommand(): Command {
     args: ROOT_ARGS,
     subcommands: topLevelCommands,
     run({ args }) {
-      setCliContext(mergeGlobalFlagsFromArgs(getCliContext(), args));
+      const context = mergeGlobalFlagsFromArgs(getCliContext(), args);
+      setCliContext(context);
+      // Reject a wrong profile selection even for commands that need no profile.
+      if (existsSync(configFile()) || existsSync(profilesDir())) {
+        resolveProfileReference(context.profile);
+      }
     },
   });
 
@@ -126,10 +128,6 @@ export function buildMainCommand(): Command {
 }
 
 const main = buildMainCommand();
-
-const initialContext = getBootstrapCliContext();
-applyTerminalColorFromContext(initialContext);
-setCliRuntime(createCliRuntime(initialContext));
 
 function handleCliError(error: unknown): number {
   const context = getCliContext();
@@ -157,9 +155,7 @@ async function bootstrap(): Promise<number> {
     // Activate only non-throwing output flags before parsing the full invocation.
     // This preserves JSON errors while keeping profiles and timeouts inside the
     // command parser's error boundary.
-    const earlyContext = parseGlobalOutputFlags(rawArgs);
-    applyTerminalColorFromContext(earlyContext);
-    setCliContext(earlyContext);
+    setCliContext(parseGlobalOutputFlags(rawArgs));
 
     if (requestsHelp(rawArgs)) {
       const selection = resolveCommandSelection(main, rawArgs);

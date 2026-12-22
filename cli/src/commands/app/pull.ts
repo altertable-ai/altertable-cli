@@ -104,7 +104,7 @@ async function fetchDataApp(
         body: error.body,
         method: error.method,
         url: error.url,
-        messageOverride: `Data app ${slug} was not found in environment ${env}.`,
+        message: `Data app ${slug} was not found in environment ${env}.`,
       });
     }
     throw error;

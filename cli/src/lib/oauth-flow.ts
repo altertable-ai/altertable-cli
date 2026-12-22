@@ -117,7 +117,7 @@ async function httpSendFetch(
   const body = await httpSend({
     method: options.method,
     url,
-    authHeader: headers.get('authorization') ?? '',
+    authorization: headers.get('authorization') ?? undefined,
     body: options.body.toString(),
     contentType:
       headers.get('content-type') ?? 'application/x-www-form-urlencoded',

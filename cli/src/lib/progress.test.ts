@@ -1,12 +1,12 @@
 import { describe, expect, test, beforeEach, afterEach } from 'bun:test';
 
-import { setCliContext } from '@/context.ts';
 import {
   formatProgressStatus,
   formatUploadProgress,
   shouldShowProgress,
   startProgress,
 } from '@/lib/progress.ts';
+import { setCliContext } from '@/lib/runtime.ts';
 import { setTerminalColorMode } from '@/ui/terminal/styles.ts';
 
 describe('shouldShowProgress', () => {
@@ -87,9 +87,8 @@ describe('startProgress', () => {
     setCliContext({ debug: false, json: true, agent: false });
   });
 
-  test('no-op handle does not throw', () => {
-    const handle = startProgress('Working');
-    expect(() => handle.done()).not.toThrow();
-    expect(() => handle.fail()).not.toThrow();
+  test('does nothing without an interactive terminal', () => {
+    const stopProgress = startProgress('Working');
+    expect(() => stopProgress('Done')).not.toThrow();
   });
 });

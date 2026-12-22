@@ -17,7 +17,7 @@ Commands, focused tests, and the reviewer handoff live in [`verify-cli`](../.age
 ## Architecture
 
 - **Dual-plane auth**: lakehouse data plane (HTTP Basic) vs management REST (Bearer API key). See root README credential tables.
-- **`CliRuntime` + `OutputSink`** (`src/lib/runtime.ts`): `defineCommand` injects `runtime`, `sink`, and a lazy `execution` context into every command handler. Commands pass `sink` to output helpers rather than writing to the console.
+- **`CliRuntime` + `OutputSink`** (`src/lib/runtime.ts`): the runtime owns the parsed global flags (`json`, `debug`, `profile`, timeouts) and the output sink derived from them. `defineCommand` injects `runtime`, `sink`, and a lazy `execution` context into every command handler. Commands pass `sink` to output helpers rather than writing to the console.
 - **Command descriptor contract** (`src/lib/command-descriptor.ts`): command metadata, arguments, finite values, and child commands are normalized once for human help, structured agent help, shell completion, and generated documentation. Declare presentation data on `metadata` and `args`; do not build parallel command representations in consumers.
 - **Direct execution**: a leaf command parses its arguments, builds a plain request value, sends it, and presents the result. Request values stay declarative as the seam for a future dry-run mode; there is no operation/effect framework.
 - **`writeCommandOutput`** (`src/lib/command-output.ts`): unified success output — raw API, normalized envelopes, tabular management, deletes. Commands pass their injected `sink` explicitly.
@@ -49,20 +49,19 @@ Output, warning, and error rules live in [`cli-output`](../.agents/skills/cli-ou
 
 ## File map
 
-| Path                                  | Responsibility                                             |
-| ------------------------------------- | ---------------------------------------------------------- |
-| `src/cli.ts`                          | Root command, global flags, error bootstrap                |
-| `src/context.ts`                      | Parsed global flags (`json`, `debug`, `profile`, timeouts) |
-| `src/commands/<family>/index.ts`      | One top-level command group                                |
-| `src/commands/<family>/<name>.ts`     | One leaf command                                           |
-| `src/commands/<family>/lib/*`         | Implementation private to that command family              |
-| `src/lib/*`                           | Code shared by multiple command families                   |
-| `src/test-utils/*`                    | Shared CLI test harnesses and temporary workspaces         |
-| `src/generated/openapi-types.ts`      | Generated — run `bun run generate` after OpenAPI changes   |
-| `src/generated/openapi-operations.ts` | Generated operation index for `api route`                  |
-| `src/**/*.test.ts`                    | Unit tests colocated beside their subject                  |
-| `../tests/*.test.ts`                  | Black-box end-user CLI tests at repo root                  |
-| `../tests/integration.e2e.ts`         | Mock-server lakehouse integration test                     |
+| Path                                  | Responsibility                                           |
+| ------------------------------------- | -------------------------------------------------------- |
+| `src/cli.ts`                          | Root command, global flags, error bootstrap              |
+| `src/commands/<family>/index.ts`      | One top-level command group                              |
+| `src/commands/<family>/<name>.ts`     | One leaf command                                         |
+| `src/commands/<family>/lib/*`         | Implementation private to that command family            |
+| `src/lib/*`                           | Code shared by multiple command families                 |
+| `src/test-utils/*`                    | Shared CLI test harnesses and temporary workspaces       |
+| `src/generated/openapi-types.ts`      | Generated — run `bun run generate` after OpenAPI changes |
+| `src/generated/openapi-operations.ts` | Generated operation index for `api route`                |
+| `src/**/*.test.ts`                    | Unit tests colocated beside their subject                |
+| `../tests/*.test.ts`                  | Black-box end-user CLI tests at repo root                |
+| `../tests/integration.e2e.ts`         | Mock-server lakehouse integration test                   |
 
 **Largest/hot files** — read before large refactors: `lib/http.ts`, `lib/profile-configure-core.ts`, `lib/query-format.ts`, `commands/api/lib/http.ts`.
 

@@ -5,11 +5,14 @@ import { join } from 'node:path';
 
 import { buildMainCommand } from '@/cli.ts';
 import { buildCompletionSpec } from '@/commands/completion/lib/spec.ts';
-import { getBootstrapCliContext } from '@/context.ts';
 import { resolveCommandSelection } from '@/lib/command-parser.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { configureRunSet } from '@/lib/profile-configure-core.ts';
-import { createCliRuntime, setCliRuntime } from '@/lib/runtime.ts';
+import {
+  createCliRuntime,
+  getCliContext,
+  setCliRuntime,
+} from '@/lib/runtime.ts';
 import { buildStructuredHelp, renderAltertableUsage } from '@/lib/usage.ts';
 import { runWithCliRuntime } from '@/test-utils/runtime.ts';
 import {
@@ -356,7 +359,7 @@ describe('renderAltertableUsage active context', () => {
     process.env.ALTERTABLE_CONFIG_HOME = testHome;
     process.env.ALTERTABLE_SECRET_BACKEND = 'file';
 
-    const runtime = createCliRuntime(getBootstrapCliContext());
+    const runtime = createCliRuntime(getCliContext());
     await runWithCliRuntime(runtime, async () => {
       await configureRunSet({ apiKey: 'atm_test', env: 'production' });
       setCliRuntime(runtime);

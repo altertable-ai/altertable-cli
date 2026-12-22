@@ -11,8 +11,6 @@ import {
 import { chmodSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
-import type { CliContext } from '@/context.ts';
-import { isJsonOutput } from '@/context.ts';
 import { configDir, configGetGlobal } from '@/lib/config.ts';
 import { copyProcessEnv, readEnv, readEnvFrom } from '@/lib/env.ts';
 import {
@@ -24,8 +22,12 @@ import {
 } from '@/lib/errors.ts';
 import { resolveProcessExecutablePath } from '@/lib/executable-path.ts';
 import { hasObjectKey } from '@/lib/object.ts';
-import type { OutputSink } from '@/lib/runtime.ts';
-import { getOutputSink } from '@/lib/runtime.ts';
+import {
+  type CliContext,
+  type OutputSink,
+  getOutputSink,
+  isJsonOutput,
+} from '@/lib/runtime.ts';
 import {
   UpdaterInstallationKind,
   UpdaterCheckIntervals,

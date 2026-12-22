@@ -1,4 +1,3 @@
-import { getCliContext, isJsonOutput } from '@/context.ts';
 import { defineArguments, type ParsedCommandArguments } from '@/lib/command.ts';
 import { ConfigurationError, CliError } from '@/lib/errors.ts';
 import {
@@ -18,7 +17,12 @@ import type { ConfigureAuthPlane } from '@/lib/profile-status.ts';
 import { resolveWorkingProfile } from '@/lib/profile-store.ts';
 import { deriveProfileName } from '@/lib/profile/model.ts';
 import { formatConfigureSessionSummary } from '@/lib/profile/render.ts';
-import { getOutputSink, type OutputSink } from '@/lib/runtime.ts';
+import {
+  type OutputSink,
+  getCliContext,
+  getOutputSink,
+  isJsonOutput,
+} from '@/lib/runtime.ts';
 import {
   document,
   section,

@@ -7,7 +7,7 @@ import type { CommandOutputMode } from '@/lib/command-output.ts';
 import { CliError } from '@/lib/errors.ts';
 import type { ExecutionContext } from '@/lib/execution-context.ts';
 import { sendHttp, type HttpRequest } from '@/lib/http-request.ts';
-import { encodeManagementEndpoint } from '@/lib/management-endpoint.ts';
+import { encodeManagementEndpoint } from '@/lib/management/request.ts';
 import type { OutputSink } from '@/lib/runtime.ts';
 import { parseManagementOutputFormat } from '@/lib/tabular-result.ts';
 

@@ -3,7 +3,7 @@ import {
   basicAuthHeader,
   basicAuthToken,
   getManagementAuthHeader,
-  hasLakehouseEnvCredentials,
+  optionalAuth,
   requireManagementEnv,
 } from '@/lib/auth.ts';
 import {
@@ -12,42 +12,21 @@ import {
   resolveManagementApiBase,
 } from '@/lib/config.ts';
 import { ConfigurationError } from '@/lib/errors.ts';
-import {
-  optionalAuth,
-  type ExecutionContext,
-} from '@/lib/execution-context.ts';
-import { httpSend } from '@/lib/http.ts';
-import { encodeManagementEndpoint } from '@/lib/management-endpoint.ts';
-import {
-  ensureFreshAccessToken,
-  hasOAuthSession,
-} from '@/lib/oauth-profile.ts';
-import { parseApiJson } from '@/lib/parse-api-json.ts';
+import type { ExecutionContext } from '@/lib/execution-context.ts';
+import { sendManagementRequest } from '@/lib/management/request.ts';
+import { ensureFreshAccessToken } from '@/lib/oauth-profile.ts';
 import { isFromEnvProfile } from '@/lib/profile-store.ts';
 import { secretSet } from '@/lib/secrets.ts';
+import { singleFlight } from '@/lib/single-flight.ts';
 import { span } from '@/ui/document.ts';
 import { renderDisplayText } from '@/ui/terminal/styles.ts';
 import { USER_AGENT } from '@/version.ts';
 
-const CREDENTIAL_LABEL = USER_AGENT;
 const CREDENTIAL_TTL_MS = 2 * 60 * 60 * 1000;
-const PRINCIPAL_CREDENTIAL_COLLECTIONS: Record<string, string> = {
-  User: 'users',
-  ServiceAccount: 'service_accounts',
-};
-
-// hasOwn, not a bare lookup: `principal.type` is server-supplied, and keys like
-// "constructor" would otherwise resolve to a truthy Object.prototype member.
-function principalCredentialCollection(
-  principalType: string | undefined
-): string | undefined {
-  if (
-    principalType === undefined ||
-    !Object.hasOwn(PRINCIPAL_CREDENTIAL_COLLECTIONS, principalType)
-  )
-    return undefined;
-  return PRINCIPAL_CREDENTIAL_COLLECTIONS[principalType];
-}
+const PRINCIPAL_CREDENTIAL_COLLECTIONS = new Map([
+  ['User', 'users'],
+  ['ServiceAccount', 'service_accounts'],
+]);
 
 export function hasManagementCredentials(profileName: string): boolean {
   // optionalAuth only swallows ConfigurationError ("not configured");
@@ -63,45 +42,16 @@ export function hasManagementCredentials(profileName: string): boolean {
 export function canRecoverLakehouseAuth(profileName: string): boolean {
   return (
     !isFromEnvProfile(profileName) &&
-    !hasLakehouseEnvCredentials() &&
     configGet('lakehouse_credential_expiry', profileName) !== '' &&
     hasManagementCredentials(profileName)
   );
 }
 
-async function sendManagementRequest(
-  context: ExecutionContext,
-  method: string,
-  endpoint: string,
-  body?: string
-): Promise<unknown> {
-  if (hasOAuthSession(context.profile)) {
-    await ensureFreshAccessToken(context.profile);
-  }
-  const response = await httpSend({
-    method,
-    url: `${resolveManagementApiBase(context.profile)}${encodeManagementEndpoint(endpoint)}`,
-    authHeader: getManagementAuthHeader(context.profile),
-    body,
-    contentType: body === undefined ? undefined : 'application/json',
-    authPlane: 'management',
-  });
-  return parseApiJson(response);
-}
-
-const pendingCredentials = new Map<string, Promise<string>>();
-
-export function provisionLakehouseCredential(
-  context: ExecutionContext
-): Promise<string> {
-  const pending = pendingCredentials.get(context.profile);
-  if (pending) return pending;
-  const renewal = createLakehouseCredential(context).finally(() => {
-    pendingCredentials.delete(context.profile);
-  });
-  pendingCredentials.set(context.profile, renewal);
-  return renewal;
-}
+/** Concurrent requests share one new credential per profile. */
+export const provisionLakehouseCredential = singleFlight(
+  createLakehouseCredential,
+  context => context.profile
+);
 
 async function createLakehouseCredential(
   context: ExecutionContext
@@ -115,13 +65,20 @@ async function createLakehouseCredential(
     renderDisplayText([span('Refreshing lakehouse credentials...', 'muted')]),
   ]);
   const env = requireManagementEnv(context.profile);
-  const whoami = (await sendManagementRequest(
-    context,
-    'GET',
-    '/whoami'
-  )) as components['schemas']['WhoamiResponse'];
+  await ensureFreshAccessToken(context.profile);
+  const credentials = {
+    apiBase: resolveManagementApiBase(context.profile),
+    authorization: getManagementAuthHeader(context.profile),
+  };
+  const whoami = (await sendManagementRequest({
+    ...credentials,
+    method: 'GET',
+    endpoint: '/whoami',
+  })) as components['schemas']['WhoamiResponse'];
   const principal = whoami.principal;
-  const principalCollection = principalCredentialCollection(principal?.type);
+  const principalCollection = PRINCIPAL_CREDENTIAL_COLLECTIONS.get(
+    principal?.type ?? ''
+  );
   if (!principal?.id || !principalCollection) {
     throw new ConfigurationError(
       "Cannot auto-create lakehouse credentials for this identity. Run 'altertable profile configure'."
@@ -129,12 +86,12 @@ async function createLakehouseCredential(
   }
 
   const expiresAt = new Date(Date.now() + CREDENTIAL_TTL_MS).toISOString();
-  const created = (await sendManagementRequest(
-    context,
-    'POST',
-    `/${principalCollection}/${principal.id}/environments/${env}/credentials`,
-    JSON.stringify({ label: CREDENTIAL_LABEL, expires_at: expiresAt })
-  )) as components['schemas']['CreateCredentialResponse'];
+  const created = (await sendManagementRequest({
+    ...credentials,
+    method: 'POST',
+    endpoint: `/${principalCollection}/${principal.id}/environments/${env}/credentials`,
+    json: { label: USER_AGENT, expires_at: expiresAt },
+  })) as components['schemas']['CreateCredentialResponse'];
 
   const username = created.credential?.username;
   const password = created.password;

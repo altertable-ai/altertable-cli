@@ -4,9 +4,7 @@ import {
   ConfigurationError,
   HttpError,
 } from '@/lib/errors.ts';
-import { httpSend } from '@/lib/http.ts';
-import { encodeManagementEndpoint } from '@/lib/management-endpoint.ts';
-import { parseApiJson } from '@/lib/parse-api-json.ts';
+import { sendManagementRequest } from '@/lib/management/request.ts';
 
 export type ServiceAccountAccessMode = 'ro' | 'rw';
 
@@ -25,15 +23,8 @@ export type EnvironmentServiceAccountResponse =
     service_oauth_token: string;
   };
 
-type ProvisionEnvironmentServiceAccountOptions = {
-  managementApiBase: string;
-  accessToken: string;
-  environment: string;
-  label: string;
-  scope?: ServiceAccountScope;
-};
-
-type EnvironmentCatalogLookupOptions = {
+/** The environment and freshly minted session a login provisions with. */
+export type LoginSession = {
   managementApiBase: string;
   accessToken: string;
   environment: string;
@@ -84,60 +75,25 @@ export function parseServiceAccountScope(value: string): ServiceAccountScope {
   return scope;
 }
 
-/**
- * Re-raises an HTTP failure as a new error carrying the operation and the
- * request line, so the caught error is left untouched for anything else
- * holding it.
- */
-function withServiceAccountRequestContext(error: unknown): unknown {
-  if (!(error instanceof HttpError)) {
-    return error;
-  }
-  const request = `${error.method} ${error.url}`;
-  return new HttpError({
-    status: error.status,
-    body: error.body,
-    method: error.method,
-    url: error.url,
-    parsedDetail: error.parsedDetail ?? request,
-    detailsOverride: error.details ? `${error.details}\n${request}` : request,
-    messageOverride: `Failed to create environment service account: ${error.message}`,
-    exitCode: error.exitCode,
-    retryAfterHeader: error.retryAfterHeader,
-  });
-}
-
 export async function provisionEnvironmentServiceAccount(
-  options: ProvisionEnvironmentServiceAccountOptions
+  session: LoginSession,
+  { label, scope }: { label: string; scope?: ServiceAccountScope }
 ): Promise<EnvironmentServiceAccountResponse> {
-  const requestBody: {
-    label: string;
-    with_service_oauth_token: true;
-    caveats?: ServiceAccountScope;
-  } = {
-    label: options.label,
-    with_service_oauth_token: true,
-  };
-  if (options.scope) {
-    requestBody.caveats = options.scope;
-  }
-
-  let response: string;
+  let created: components['schemas']['EnvironmentServiceAccountResponse'];
   try {
-    response = await httpSend({
-      method: 'POST',
-      url: `${options.managementApiBase}${encodeManagementEndpoint(`/environments/${options.environment}/service_accounts`)}`,
-      authHeader: `Authorization: Bearer ${options.accessToken}`,
-      body: JSON.stringify(requestBody),
-      contentType: 'application/json',
-      authPlane: 'management',
-    });
+    created = (await sendEnvironmentRequest(
+      session,
+      'POST',
+      'service_accounts',
+      {
+        label,
+        with_service_oauth_token: true,
+        caveats: scope,
+      }
+    )) as typeof created;
   } catch (error) {
     throw withServiceAccountRequestContext(error);
   }
-  const created = parseApiJson(
-    response
-  ) as components['schemas']['EnvironmentServiceAccountResponse'];
 
   const token = assertRetrieved(
     created.service_oauth_token,
@@ -153,19 +109,20 @@ export async function provisionEnvironmentServiceAccount(
   return { ...created, service_oauth_token: token };
 }
 
-function collectCatalogs(
-  target: Map<string, EnvironmentCatalog>,
-  entries: CatalogIdentity[]
-): void {
-  for (const entry of entries) {
-    if (!entry.id || (!entry.name && !entry.slug)) {
-      continue;
-    }
-    target.set(entry.id, {
-      name: entry.name ?? entry.slug ?? '',
-      slug: entry.slug ?? '',
-    });
-  }
+/** Adds the operation and the request line to an HTTP failure. */
+function withServiceAccountRequestContext(error: unknown): unknown {
+  if (!(error instanceof HttpError)) return error;
+  const { status, body, method, url, retryAfterHeader } = error;
+  const request = `${method} ${url}`;
+  return new HttpError({
+    status,
+    body,
+    method,
+    url,
+    retryAfterHeader,
+    message: `Failed to create environment service account: ${error.message}`,
+    details: error.details ? `${error.details}\n${request}` : request,
+  });
 }
 
 /**
@@ -174,25 +131,41 @@ function collectCatalogs(
  * exists by the time this runs, so a failed lookup must not fail the login.
  */
 export async function fetchEnvironmentCatalogs(
-  options: EnvironmentCatalogLookupOptions
+  session: LoginSession
 ): Promise<Map<string, EnvironmentCatalog>> {
-  const catalogs = new Map<string, EnvironmentCatalog>();
-  for (const kind of ['databases', 'connections'] as const) {
-    try {
-      const response = await httpSend({
-        method: 'GET',
-        url: `${options.managementApiBase}${encodeManagementEndpoint(`/environments/${options.environment}/${kind}`)}`,
-        authHeader: `Authorization: Bearer ${options.accessToken}`,
-        authPlane: 'management',
-      });
-      const parsed = parseApiJson(response) as Record<
-        string,
-        CatalogIdentity[] | undefined
-      >;
-      collectCatalogs(catalogs, parsed[kind] ?? []);
-    } catch {
-      continue;
-    }
-  }
-  return catalogs;
+  const entries = await Promise.all(
+    (['databases', 'connections'] as const).map(async kind => {
+      try {
+        const response = (await sendEnvironmentRequest(
+          session,
+          'GET',
+          kind
+        )) as Record<string, CatalogIdentity[] | undefined>;
+        return response[kind] ?? [];
+      } catch {
+        return [];
+      }
+    })
+  );
+  return new Map(
+    entries.flat().flatMap(({ id, name, slug }) => {
+      const label = name ?? slug;
+      return id && label ? [[id, { name: label, slug: slug ?? '' }]] : [];
+    })
+  );
+}
+
+function sendEnvironmentRequest(
+  { managementApiBase, accessToken, environment }: LoginSession,
+  method: string,
+  collection: string,
+  json?: unknown
+): Promise<unknown> {
+  return sendManagementRequest({
+    apiBase: managementApiBase,
+    authorization: `Bearer ${accessToken}`,
+    method,
+    endpoint: `/environments/${environment}/${collection}`,
+    json,
+  });
 }

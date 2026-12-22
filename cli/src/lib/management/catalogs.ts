@@ -10,57 +10,47 @@ type CatalogSummary = {
   catalog?: string;
 };
 
-function catalogListRequest(
-  environment: string,
-  kind: 'databases' | 'connections'
-) {
-  return {
-    plane: 'management' as const,
-    method: 'GET',
-    endpoint: `/environments/${environment}/${kind}`,
-  };
-}
-
-function parseCatalogRows(
-  databasesResponse: string,
-  connectionsResponse: string
-): CatalogRow[] {
-  const databases = parseApiJson(databasesResponse) as {
-    databases?: CatalogSummary[];
-  };
-  const connections = parseApiJson(connectionsResponse) as {
-    connections?: CatalogSummary[];
-  };
-
-  return [
-    ...(databases.databases ?? []).map(database => ({
-      type: 'database' as const,
-      name: database.name ?? '',
-      slug: database.slug ?? '',
-      engine: 'altertable',
-      catalog: database.catalog ?? '',
-    })),
-    ...(connections.connections ?? []).map(connection => ({
-      type: 'connection' as const,
-      name: connection.name ?? '',
-      slug: connection.slug ?? '',
-      engine: connection.engine ?? '',
-      catalog: connection.catalog ?? '',
-    })),
-  ];
-}
-
 export async function fetchManagementCatalogRows(
   environment: string,
   execution: ExecutionContext
 ): Promise<CatalogRow[]> {
-  const databasesResponse = await sendHttp(
-    catalogListRequest(environment, 'databases'),
-    execution
-  );
-  const connectionsResponse = await sendHttp(
-    catalogListRequest(environment, 'connections'),
-    execution
-  );
-  return parseCatalogRows(databasesResponse, connectionsResponse);
+  async function fetchCatalogs(
+    kind: 'databases' | 'connections'
+  ): Promise<CatalogSummary[]> {
+    const response = parseApiJson(
+      await sendHttp(
+        {
+          plane: 'management',
+          method: 'GET',
+          endpoint: `/environments/${environment}/${kind}`,
+        },
+        execution
+      )
+    ) as Partial<Record<typeof kind, CatalogSummary[]>>;
+    return response[kind] ?? [];
+  }
+
+  const [databases, connections] = await Promise.all([
+    fetchCatalogs('databases'),
+    fetchCatalogs('connections'),
+  ]);
+  return [
+    ...databases.map(database =>
+      toCatalogRow('database', { ...database, engine: 'altertable' })
+    ),
+    ...connections.map(connection => toCatalogRow('connection', connection)),
+  ];
+}
+
+function toCatalogRow(
+  type: CatalogRow['type'],
+  entry: CatalogSummary
+): CatalogRow {
+  return {
+    type,
+    name: entry.name ?? '',
+    slug: entry.slug ?? '',
+    engine: entry.engine ?? '',
+    catalog: entry.catalog ?? '',
+  };
 }

@@ -1,6 +1,5 @@
 import { unlinkSync, rmSync, existsSync, readFileSync } from 'node:fs';
 
-import { getCliContext } from '@/context.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import {
   configFile,
@@ -26,9 +25,9 @@ import {
   listProfiles,
 } from '@/lib/profile/model.ts';
 import {
-  getCliRuntime,
-  getOutputSink,
   type OutputSink,
+  getCliContext,
+  getOutputSink,
 } from '@/lib/runtime.ts';
 import { secretDelete, secretSet } from '@/lib/secrets.ts';
 import { assertAllowedApiBase } from '@/lib/url-policy.ts';
@@ -304,7 +303,6 @@ async function configureClearExceptCurrent(sink: OutputSink): Promise<void> {
     deleteProfile(name);
   }
 
-  getCliRuntime().session = undefined;
   const summary =
     removed.length === 0
       ? `No other profiles to clear; kept "${keptProfile}".`
@@ -366,7 +364,6 @@ export async function configureRunClear(
       }
     );
   }
-  getCliRuntime().session = undefined;
   await writeCommandOutput(
     {
       kind: 'normalized',

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';
-import { join, resolve, sep } from 'node:path';
+import { join } from 'node:path';
 
 import { configDir, configFile, kvGet, kvSet } from '@/lib/config-files.ts';
 import { configuredEnvConfig, readEnv } from '@/lib/env.ts';
@@ -71,9 +71,6 @@ export function assertSafeProfileName(name: string): void {
   if (name === '.' || name === '..') {
     throw new ConfigurationError(`Invalid profile name: ${name}`);
   }
-  if (name.includes('/') || name.includes('\\') || name.includes(sep)) {
-    throw new ConfigurationError(`Invalid profile name: ${name}`);
-  }
   if (!SAFE_PROFILE_NAME_PATTERN.test(name)) {
     throw new ConfigurationError(
       `Invalid profile name: ${name}. Use only letters, digits, dots, underscores, and hyphens.`
@@ -81,18 +78,6 @@ export function assertSafeProfileName(name: string): void {
   }
   if (RESERVED_PROFILE_NAMES.has(name)) {
     throw new ConfigurationError(`Profile name is reserved: ${name}`);
-  }
-
-  const resolvedProfileDir = resolve(join(profilesDir(), name));
-  const resolvedProfilesRoot = resolve(profilesDir());
-  const profilesRootPrefix = resolvedProfilesRoot.endsWith(sep)
-    ? resolvedProfilesRoot
-    : `${resolvedProfilesRoot}${sep}`;
-  if (
-    resolvedProfileDir !== resolvedProfilesRoot &&
-    !resolvedProfileDir.startsWith(profilesRootPrefix)
-  ) {
-    throw new ConfigurationError(`Invalid profile name: ${name}`);
   }
 }
 
@@ -164,19 +149,61 @@ export function setActiveProfile(name: string): void {
   kvSet(configFile(), 'active_profile', name);
 }
 
-// Env configuration isolates the active identity; an explicit --profile /
-// ALTERTABLE_PROFILE selection alongside it is a contradiction, so refuse it
-// rather than silently pick a side.
-function assertNoProfileSelectionInEnvMode(override: string | undefined): void {
-  const explicit = override ?? readEnv('ALTERTABLE_PROFILE') ?? '';
-  if (explicit.length === 0) {
-    return;
+/** The profile commands act on. Creates the profile layout on first use. */
+export function resolveWorkingProfile(override?: string): string {
+  const selected = selectedProfile(override);
+  if (selected === FROM_ENV_PSEUDOPROFILE_NAME) return selected;
+
+  ensureProfilesLayout();
+  if (selected === undefined) return getActiveProfileName();
+  if (!profileExists(selected)) {
+    throw new ConfigurationError(`Profile not found: ${selected}`);
   }
+  return selected;
+}
+
+/** The same profile for diagnostics, which must not write to disk. */
+export function resolveProfileReference(override?: string): string {
+  const selected = selectedProfile(override);
+  if (selected === FROM_ENV_PSEUDOPROFILE_NAME) return selected;
+  if (selected !== undefined) {
+    if (selected !== DEFAULT_PROFILE_NAME && !profileExists(selected)) {
+      throw new ConfigurationError(`Profile not found: ${selected}`);
+    }
+    return selected;
+  }
+
+  const active = kvGet(configFile(), 'active_profile');
+  if (active.length > 0) {
+    assertSafeProfileName(active);
+    return active;
+  }
+  return DEFAULT_PROFILE_NAME;
+}
+
+/** The profile named by --profile, ALTERTABLE_PROFILE, or environment configuration. */
+function selectedProfile(override: string | undefined): string | undefined {
+  const explicit = override ?? readEnv('ALTERTABLE_PROFILE') ?? '';
+  if (envConfigMode()) {
+    // Env configuration isolates the active identity; an explicit selection
+    // alongside it is a contradiction, so refuse it rather than pick a side.
+    if (explicit) throw profileSelectionInEnvModeError(explicit, override);
+    return FROM_ENV_PSEUDOPROFILE_NAME;
+  }
+  if (!explicit) return undefined;
+  assertSafeProfileName(explicit);
+  return explicit;
+}
+
+function profileSelectionInEnvModeError(
+  explicit: string,
+  override: string | undefined
+): ConfigurationError {
   const selector = override ? '--profile' : 'ALTERTABLE_PROFILE';
   const lines = configuredEnvConfig().map(
     ({ name, display }) => `  ${name.padEnd(32)} ${display}`
   );
-  throw new ConfigurationError(
+  return new ConfigurationError(
     [
       `Cannot select profile "${explicit}" through ${selector}: environment configuration is active, so stored profiles are ignored.`,
       '',
@@ -186,50 +213,6 @@ function assertNoProfileSelectionInEnvMode(override: string | undefined): void {
       'Unset these variables to use stored profiles, or drop the profile selection.',
     ].join('\n')
   );
-}
-
-export function resolveWorkingProfile(override?: string): string {
-  if (envConfigMode()) {
-    assertNoProfileSelectionInEnvMode(override);
-    return FROM_ENV_PSEUDOPROFILE_NAME;
-  }
-
-  ensureProfilesLayout();
-
-  const explicit = override ?? readEnv('ALTERTABLE_PROFILE') ?? '';
-
-  if (explicit.length > 0) {
-    assertSafeProfileName(explicit);
-    if (!profileExists(explicit)) {
-      throw new ConfigurationError(`Profile not found: ${explicit}`);
-    }
-    return explicit;
-  }
-
-  return getActiveProfileName();
-}
-
-export function resolveProfileReference(override?: string): string {
-  if (envConfigMode()) {
-    assertNoProfileSelectionInEnvMode(override);
-    return FROM_ENV_PSEUDOPROFILE_NAME;
-  }
-
-  const explicit = override ?? readEnv('ALTERTABLE_PROFILE') ?? '';
-  if (explicit.length > 0) {
-    assertSafeProfileName(explicit);
-    if (explicit !== DEFAULT_PROFILE_NAME && !profileExists(explicit)) {
-      throw new ConfigurationError(`Profile not found: ${explicit}`);
-    }
-    return explicit;
-  }
-
-  const active = kvGet(configFile(), 'active_profile');
-  if (active.length > 0) {
-    assertSafeProfileName(active);
-    return active;
-  }
-  return DEFAULT_PROFILE_NAME;
 }
 
 export function listProfileNames(): string[] {

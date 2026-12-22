@@ -68,12 +68,8 @@ describe('auth', () => {
     const lakehouseToken = Buffer.from(
       'brightfold_prod:lakehouse-secret'
     ).toString('base64');
-    expect(getLakehouseAuthHeader(profileName)).toBe(
-      `Authorization: Basic ${lakehouseToken}`
-    );
-    expect(getManagementAuthHeader(profileName)).toBe(
-      'Authorization: Bearer atm_test'
-    );
+    expect(getLakehouseAuthHeader(profileName)).toBe(`Basic ${lakehouseToken}`);
+    expect(getManagementAuthHeader(profileName)).toBe('Bearer atm_test');
   });
 
   test('resolves environment credentials through the env pseudo-profile', () => {
@@ -84,10 +80,10 @@ describe('auth', () => {
 
     const lakehouseToken = Buffer.from('env-user:env-pass').toString('base64');
     expect(getLakehouseAuthHeader(FROM_ENV_PSEUDOPROFILE_NAME)).toBe(
-      `Authorization: Basic ${lakehouseToken}`
+      `Basic ${lakehouseToken}`
     );
     expect(getManagementAuthHeader(FROM_ENV_PSEUDOPROFILE_NAME)).toBe(
-      'Authorization: Bearer atm_env'
+      'Bearer atm_env'
     );
     expect(requireManagementEnv(FROM_ENV_PSEUDOPROFILE_NAME)).toBe('staging');
   });
@@ -102,9 +98,7 @@ describe('auth', () => {
     const lakehouseToken = Buffer.from(
       'brightfold_prod:lakehouse-secret'
     ).toString('base64');
-    expect(getLakehouseAuthHeader(profileName)).toBe(
-      `Authorization: Basic ${lakehouseToken}`
-    );
+    expect(getLakehouseAuthHeader(profileName)).toBe(`Basic ${lakehouseToken}`);
   });
 
   test('prefers the environment Basic token over environment username/password', () => {
@@ -113,7 +107,7 @@ describe('auth', () => {
     process.env.ALTERTABLE_LAKEHOUSE_PASSWORD = 'env-pass';
 
     expect(getLakehouseAuthHeader(FROM_ENV_PSEUDOPROFILE_NAME)).toBe(
-      'Authorization: Basic env-basic-token'
+      'Basic env-basic-token'
     );
   });
 

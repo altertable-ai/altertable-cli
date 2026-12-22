@@ -1,4 +1,3 @@
-import { getCliContext, isJsonOutput, setCliContext } from '@/context.ts';
 import {
   defineArguments,
   defineCommand,
@@ -6,10 +5,9 @@ import {
 } from '@/lib/command.ts';
 import { resolveManagementApiRoot } from '@/lib/config.ts';
 import { assertRetrieved, ConfigurationError } from '@/lib/errors.ts';
-import { httpSend } from '@/lib/http.ts';
-import { encodeManagementEndpoint } from '@/lib/management-endpoint.ts';
 import type { WhoamiResponse } from '@/lib/management/model.ts';
 import { formatWhoamiPrincipalLine } from '@/lib/management/render.ts';
+import { sendManagementRequest } from '@/lib/management/request.ts';
 import { runLoginFlow, type TokenResponse } from '@/lib/oauth-flow.ts';
 import { storeOAuthTokens } from '@/lib/oauth-profile.ts';
 import {
@@ -25,7 +23,12 @@ import {
   profileHasAnyAuthConfigured,
   updateProfile,
 } from '@/lib/profile/model.ts';
-import { refreshCliRuntimeContext, type OutputSink } from '@/lib/runtime.ts';
+import {
+  type OutputSink,
+  getCliContext,
+  isJsonOutput,
+  setCliContext,
+} from '@/lib/runtime.ts';
 import { secretSet } from '@/lib/secrets.ts';
 import {
   fetchEnvironmentCatalogs,
@@ -107,12 +110,8 @@ export const loginCommand = defineCommand({
   run: ({ args, sink }) => runLogin(args, sink),
 });
 
-function isInteractiveTerminal(): boolean {
-  return process.stdin.isTTY;
-}
-
 function assertInteractiveLogin(): void {
-  if (isJsonOutput(getCliContext()) || !isInteractiveTerminal()) {
+  if (isJsonOutput() || !process.stdin.isTTY) {
     throw new ConfigurationError(
       'altertable login needs an interactive terminal with a browser and does not support --json or --agent.\n' +
         'For headless setups, pipe a management key:\n' +
@@ -172,17 +171,17 @@ function selectLoginProfile(
     return { profileName: targetProfile, profileAction: 'unchanged' };
   }
 
-  let profileAction: LoginProfileAction;
-  if (profileExists(targetProfile)) {
-    profileAction = 'reused';
-  } else {
-    createEmptyProfile(targetProfile);
-    profileAction = 'created';
-  }
-  setActiveProfile(targetProfile);
-  setCliContext({ ...getCliContext(), profile: targetProfile });
-  refreshCliRuntimeContext(getCliContext());
+  const profileAction = profileExists(targetProfile) ? 'reused' : 'created';
+  activateProfile(targetProfile);
   return { profileName: targetProfile, profileAction };
+}
+
+function activateProfile(profileName: string): void {
+  if (!profileExists(profileName)) {
+    createEmptyProfile(profileName);
+  }
+  setActiveProfile(profileName);
+  setCliContext({ ...getCliContext(), profile: profileName });
 }
 
 function requireWhoamiEnvironment(whoami: WhoamiResponse): string {
@@ -233,7 +232,7 @@ function resolveLoginEndpoints(
     ? override.replace(/\/$/, '')
     : resolveManagementApiRoot(profileName);
   assertAllowedApiBase(controlPlane, {
-    allowInsecureHttp: Boolean(args['allow-insecure-http']),
+    allowInsecureHttp: args['allow-insecure-http'],
   });
   return {
     controlPlane,
@@ -248,21 +247,12 @@ async function fetchLoginWhoami(
   oauthResponse: TokenResponse,
   managementApiBase: string
 ): Promise<WhoamiResponse> {
-  const body = await httpSend({
+  return (await sendManagementRequest({
+    apiBase: managementApiBase,
+    authorization: `Bearer ${oauthResponse.access_token}`,
     method: 'GET',
-    url: `${managementApiBase}${encodeManagementEndpoint('/whoami')}`,
-    authHeader: `Authorization: Bearer ${oauthResponse.access_token}`,
-    authPlane: 'management',
-  });
-  return JSON.parse(body) as WhoamiResponse;
-}
-
-function applyLoginDataPlaneUrl(args: LoginArgs): void {
-  if (args['data-plane-url']) {
-    assertAllowedApiBase(args['data-plane-url'], {
-      allowInsecureHttp: Boolean(args['allow-insecure-http']),
-    });
-  }
+    endpoint: '/whoami',
+  })) as WhoamiResponse;
 }
 
 function parseServiceAccountLoginArgs(
@@ -287,19 +277,11 @@ function parseServiceAccountLoginArgs(
   }
   return {
     label: label.trim(),
-    ...(args.scope === undefined
-      ? {}
-      : { scope: parseServiceAccountScope(args.scope) }),
+    scope:
+      args.scope === undefined
+        ? undefined
+        : parseServiceAccountScope(args.scope),
   };
-}
-
-function activateDerivedProfile(profileName: string): void {
-  if (!profileExists(profileName)) {
-    createEmptyProfile(profileName);
-  }
-  setActiveProfile(profileName);
-  setCliContext({ ...getCliContext(), profile: profileName });
-  refreshCliRuntimeContext(getCliContext());
 }
 
 function catalogAccessMode(
@@ -376,20 +358,19 @@ async function completeServiceAccountLogin(
     'whoami.organization.slug'
   );
 
-  const created = await provisionEnvironmentServiceAccount({
+  const session = {
     managementApiBase,
     accessToken: oauthResponse.access_token,
     environment,
-    label: request.label,
-    ...(request.scope ? { scope: request.scope } : {}),
-  });
+  };
+  const created = await provisionEnvironmentServiceAccount(session, request);
 
   const profileName = deriveServiceAccountProfileName(
     organizationSlug,
     environment,
     created.service_account.slug
   );
-  activateDerivedProfile(profileName);
+  activateProfile(profileName);
   updateProfile(profileName, {
     environment,
     organizationSlug,
@@ -403,11 +384,7 @@ async function completeServiceAccountLogin(
 
   secretSet('oauth/access-token', created.service_oauth_token, profileName);
 
-  const catalogs = await fetchEnvironmentCatalogs({
-    managementApiBase,
-    accessToken: oauthResponse.access_token,
-    environment,
-  });
+  const catalogs = await fetchEnvironmentCatalogs(session);
   const catalogAccess = summarizeCatalogAccess(created, catalogs);
   const lines = [
     renderDisplayText([
@@ -443,7 +420,11 @@ async function runLogin(args: LoginArgs, sink: OutputSink): Promise<void> {
       throw new ConfigurationError(`--${flag} requires a non-empty slug.`);
     }
   }
-  applyLoginDataPlaneUrl(args);
+  if (args['data-plane-url']) {
+    assertAllowedApiBase(args['data-plane-url'], {
+      allowInsecureHttp: args['allow-insecure-http'],
+    });
+  }
   assertNoEnvConfigMode();
   assertInteractiveLogin();
 
@@ -480,7 +461,6 @@ async function runLogin(args: LoginArgs, sink: OutputSink): Promise<void> {
     controlPlane
   );
   storeOAuthTokens(oauthResponse, profileName);
-  refreshCliRuntimeContext(getCliContext());
 
   const identity = formatWhoamiPrincipalLine(whoami);
   const profileMessage = `${LOGIN_PROFILE_MESSAGES[profileAction]} "${profileName}"`;

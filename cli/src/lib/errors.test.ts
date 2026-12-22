@@ -205,7 +205,7 @@ describe('JSON error envelope', () => {
       body: '{"error":"invalid key"}',
       method: 'GET',
       url: 'https://api.example.com/whoami',
-      parsedDetail: 'invalid key',
+      details: 'invalid key',
       authPlane: 'management',
     });
     const json = serializeCliError(error);

@@ -3,12 +3,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { setCliContext } from '@/context.ts';
 import { getManagementAuthHeader, requireManagementPlane } from '@/lib/auth.ts';
 import { configSet } from '@/lib/config.ts';
 import { ConfigurationError } from '@/lib/errors.ts';
 import { storeOAuthTokens } from '@/lib/oauth-profile.ts';
 import { FROM_ENV_PSEUDOPROFILE_NAME } from '@/lib/profile-store.ts';
+import { setCliContext } from '@/lib/runtime.ts';
 import { secretSet } from '@/lib/secrets.ts';
 
 const profileName = 'default';
@@ -40,9 +40,7 @@ describe('getManagementAuthHeader precedence', () => {
 
   test('uses the stored api-key when it is the only credential', () => {
     secretSet('api-key', 'atm_stored', profileName);
-    expect(getManagementAuthHeader(profileName)).toBe(
-      'Authorization: Bearer atm_stored'
-    );
+    expect(getManagementAuthHeader(profileName)).toBe('Bearer atm_stored');
   });
 
   test('OAuth access token beats the stored api-key', () => {
@@ -51,9 +49,7 @@ describe('getManagementAuthHeader precedence', () => {
       { access_token: 'oauth_tok', refresh_token: 'r', expires_in: 3600 },
       profileName
     );
-    expect(getManagementAuthHeader(profileName)).toBe(
-      'Authorization: Bearer oauth_tok'
-    );
+    expect(getManagementAuthHeader(profileName)).toBe('Bearer oauth_tok');
   });
 
   test('ALTERTABLE_API_KEY applies only to the env pseudo-profile', () => {
@@ -64,11 +60,9 @@ describe('getManagementAuthHeader precedence', () => {
     );
     process.env.ALTERTABLE_API_KEY = 'atm_env';
     expect(getManagementAuthHeader(FROM_ENV_PSEUDOPROFILE_NAME)).toBe(
-      'Authorization: Bearer atm_env'
+      'Bearer atm_env'
     );
-    expect(getManagementAuthHeader(profileName)).toBe(
-      'Authorization: Bearer oauth_tok'
-    );
+    expect(getManagementAuthHeader(profileName)).toBe('Bearer oauth_tok');
   });
 });
 

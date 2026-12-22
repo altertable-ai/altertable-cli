@@ -3,6 +3,7 @@ import { readEnv } from '@/lib/env.ts';
 import { ConfigurationError, HttpError } from '@/lib/errors.ts';
 import { refreshAccessToken, type TokenResponse } from '@/lib/oauth-flow.ts';
 import { secretDelete, secretGet, secretSet } from '@/lib/secrets.ts';
+import { singleFlight } from '@/lib/single-flight.ts';
 
 const ACCESS_TOKEN_ACCOUNT = 'oauth/access-token';
 const REFRESH_TOKEN_ACCOUNT = 'oauth/refresh-token';
@@ -27,13 +28,16 @@ export function clearOAuthTokens(profileName: string): void {
   configSet(OAUTH_EXPIRY_KEY, '', profileName);
 }
 
-export function hasOAuthSession(profileName: string): boolean {
-  return configGet(OAUTH_EXPIRY_KEY, profileName) !== '';
-}
+/**
+ * Refreshes an expiring OAuth session. Refresh tokens rotate, so concurrent
+ * requests must share one refresh instead of invalidating each other's token.
+ */
+export const ensureFreshAccessToken = singleFlight(
+  refreshExpiringToken,
+  profileName => profileName
+);
 
-export async function ensureFreshAccessToken(
-  profileName: string
-): Promise<void> {
+async function refreshExpiringToken(profileName: string): Promise<void> {
   if (readEnv('ALTERTABLE_API_KEY')) {
     return; // env API key takes precedence; don't refresh or clear the OAuth session
   }

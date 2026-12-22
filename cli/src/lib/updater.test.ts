@@ -918,7 +918,6 @@ describe('automatic update checks', () => {
       }) as unknown as typeof fetch,
       sink: {
         json: false,
-        debug: false,
         writeStderr() {},
         writeJson() {},
         writeRaw() {},
@@ -955,7 +954,6 @@ describe('automatic update checks', () => {
       }) as unknown as typeof fetch,
       sink: {
         json: false,
-        debug: false,
         writeStderr() {},
         writeJson() {},
         writeRaw() {},

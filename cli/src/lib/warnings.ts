@@ -1,4 +1,4 @@
-import { getCliRuntime, type OutputSink } from '@/lib/runtime.ts';
+import { type OutputSink, getCliRuntime } from '@/lib/runtime.ts';
 import { span } from '@/ui/document.ts';
 import { renderDisplayText } from '@/ui/terminal/styles.ts';
 

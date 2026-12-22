@@ -406,7 +406,7 @@ describe('command composition', () => {
     ]);
 
     stderr.length = 0;
-    runtime.output.json = true;
+    runtime.context = { ...runtime.context, json: true };
     await runWithCliRuntime(runtime, () =>
       executeCommand(root, ['group', 'leaf', '--legacy', 'x'])
     );

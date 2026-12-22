@@ -3,7 +3,6 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { setCliContext } from '@/context.ts';
 import { ParseError, QueryError } from '@/lib/errors.ts';
 import { createExecutionContext } from '@/lib/execution-context.ts';
 import { httpSendStream, resolveReadTimeoutMs } from '@/lib/http.ts';
@@ -24,7 +23,7 @@ import {
   renderQueryJson,
   renderQueryOutputText,
 } from '@/lib/query-output.ts';
-import { getCliRuntime, refreshCliRuntimeContext } from '@/lib/runtime.ts';
+import { getCliRuntime, setCliContext } from '@/lib/runtime.ts';
 
 const SAMPLE_NDJSON = [
   '{"statement":"SELECT 1","session_id":"abc","query_id":"def"}',
@@ -44,7 +43,6 @@ beforeEach(() => {
   process.env.ALTERTABLE_LAKEHOUSE_USERNAME = 'testuser';
   process.env.ALTERTABLE_LAKEHOUSE_PASSWORD = 'testpass';
   setCliContext({ debug: false, json: false, agent: false });
-  refreshCliRuntimeContext(getCliRuntime().context);
 });
 
 afterEach(() => {
@@ -150,7 +148,7 @@ describe('parseLakehouseQueryStream', () => {
     const byteStream = await httpSendStream({
       method: 'POST',
       url: 'https://example.com/query',
-      authHeader: 'Authorization: Basic test',
+      authorization: 'Basic test',
       body: '{"statement":"SELECT 1"}',
     });
 
@@ -225,7 +223,7 @@ describe('parseLakehouseQueryStream', () => {
     const byteStream = await httpSendStream({
       method: 'POST',
       url: 'https://example.com/query',
-      authHeader: 'Authorization: Basic test',
+      authorization: 'Basic test',
       body: '{"statement":"SELECT 1"}',
     });
 
@@ -275,7 +273,11 @@ describe('buildLakehouseQueryRequest', () => {
       );
       expect(
         resolveReadTimeoutMs(
-          { ...request, url: 'https://example.com/query', authHeader: '' },
+          {
+            ...request,
+            url: 'https://example.com/query',
+            authorization: undefined,
+          },
           0
         )
       ).toBe(expected);
@@ -286,7 +288,11 @@ describe('buildLakehouseQueryRequest', () => {
     const request = buildLakehouseQueryRequest({ statement: 'SELECT 1' }, true);
     expect(
       resolveReadTimeoutMs(
-        { ...request, url: 'https://example.com/query', authHeader: '' },
+        {
+          ...request,
+          url: 'https://example.com/query',
+          authorization: undefined,
+        },
         0
       )
     ).toBe(0);

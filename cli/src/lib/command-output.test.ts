@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { writeCommandOutput } from '@/lib/command-output.ts';
-import { createCliRuntime, type OutputSink } from '@/lib/runtime.ts';
+import { type OutputSink, createCliRuntime } from '@/lib/runtime.ts';
 
 function captureOutput(json: boolean): {
   stdout: string[];

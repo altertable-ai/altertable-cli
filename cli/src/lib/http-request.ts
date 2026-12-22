@@ -1,23 +1,19 @@
-import { getLakehouseAuthHeader, getManagementAuthHeader } from '@/lib/auth.ts';
+import {
+  getLakehouseAuthHeader,
+  getManagementAuthHeader,
+  optionalAuth,
+} from '@/lib/auth.ts';
 import { resolveApiBase, resolveManagementApiBase } from '@/lib/config.ts';
 import { HttpError, type AuthPlane } from '@/lib/errors.ts';
-import {
-  optionalAuth,
-  type ExecutionContext,
-} from '@/lib/execution-context.ts';
+import type { ExecutionContext } from '@/lib/execution-context.ts';
 import { httpSend, httpSendStream, type HttpSendOptions } from '@/lib/http.ts';
 import {
   canRecoverLakehouseAuth,
   hasManagementCredentials,
   provisionLakehouseCredential,
 } from '@/lib/lakehouse-provision.ts';
-import { encodeManagementEndpoint } from '@/lib/management-endpoint.ts';
-import {
-  ensureFreshAccessToken,
-  hasOAuthSession,
-} from '@/lib/oauth-profile.ts';
-
-type PlaneUrlBuilder = (endpoint: string, context: ExecutionContext) => string;
+import { encodeManagementEndpoint } from '@/lib/management/request.ts';
+import { ensureFreshAccessToken } from '@/lib/oauth-profile.ts';
 
 /**
  * A request body: `json` for a value the transport serializes as
@@ -47,18 +43,10 @@ export type HttpRequest = HttpRequestBody & {
   authRecovery?: boolean;
 };
 
-const PLANE_URL_BUILDERS = {
-  lakehouse: (endpoint, context) =>
-    `${resolveApiBase(context.profile)}${endpoint}`,
-  management: (endpoint, context) =>
-    `${resolveManagementApiBase(context.profile)}${encodeManagementEndpoint(endpoint)}`,
-} satisfies Record<AuthPlane, PlaneUrlBuilder>;
-
-function resolvePlaneUrl(
-  request: HttpRequest,
-  context: ExecutionContext
-): string {
-  return PLANE_URL_BUILDERS[request.plane](request.endpoint, context);
+function resolvePlaneUrl(request: HttpRequest, profile: string): string {
+  return request.plane === 'lakehouse'
+    ? `${resolveApiBase(profile)}${request.endpoint}`
+    : `${resolveManagementApiBase(profile)}${encodeManagementEndpoint(request.endpoint)}`;
 }
 
 async function resolveRequestAuthHeader(
@@ -66,7 +54,7 @@ async function resolveRequestAuthHeader(
   context: ExecutionContext
 ): Promise<string> {
   if (request.plane === 'management') {
-    if (request.authRecovery !== false && hasOAuthSession(context.profile)) {
+    if (request.authRecovery !== false) {
       await ensureFreshAccessToken(context.profile);
     }
     return getManagementAuthHeader(context.profile);
@@ -91,14 +79,11 @@ async function toHttpSendOptions(
 ): Promise<HttpSendOptions> {
   return {
     method: request.method,
-    url: resolvePlaneUrl(request, context),
-    authHeader: await resolveRequestAuthHeader(request, context),
+    url: resolvePlaneUrl(request, context.profile),
+    authorization: await resolveRequestAuthHeader(request, context),
     ...(request.json === undefined
       ? { body: request.body, contentType: request.contentType }
-      : {
-          body: JSON.stringify(request.json),
-          contentType: 'application/json',
-        }),
+      : { body: JSON.stringify(request.json) }),
     extraHeaders: request.extraHeaders,
     connectTimeoutMs: request.connectTimeoutMs,
     readTimeoutMs: request.readTimeoutMs,
@@ -139,11 +124,11 @@ async function sendWithAuthRecovery<T>(
     // The server can invalidate a provisioned credential (revocation, restart)
     // before the locally stored expiry: mint a fresh one and retry once.
     const latest = optionalAuth(() => getLakehouseAuthHeader(context.profile));
-    const authHeader =
-      latest && latest !== options.authHeader
+    const authorization =
+      latest && latest !== options.authorization
         ? latest
         : await provisionLakehouseCredential(context);
-    return send({ ...options, authHeader });
+    return send({ ...options, authorization });
   }
 }
 

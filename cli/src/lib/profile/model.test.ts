@@ -9,7 +9,6 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { setCliContext } from '@/context.ts';
 import { credentialsFile, kvGet, kvSet } from '@/lib/config.ts';
 import { ConfigurationError } from '@/lib/errors.ts';
 import { configureRunSet } from '@/lib/profile-configure-core.ts';
@@ -32,6 +31,7 @@ import {
   renameProfile,
   updateProfile,
 } from '@/lib/profile/model.ts';
+import { setCliContext } from '@/lib/runtime.ts';
 import { secretGet } from '@/lib/secrets.ts';
 import { createFakeKeychain } from '@/test-utils/keychain.ts';
 

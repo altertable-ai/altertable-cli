@@ -6,13 +6,13 @@ import { join } from 'node:path';
 import { buildMainCommand } from '@/cli.ts';
 import { apiCommand } from '@/commands/api/index.ts';
 import { buildCompletionSpec } from '@/commands/completion/lib/spec.ts';
-import { setCliContext } from '@/context.ts';
 import { OPENAPI_OPERATIONS } from '@/generated/openapi-operations.ts';
 import { executeCommand } from '@/lib/command-parser.ts';
 import type { Command } from '@/lib/command.ts';
 import {
   createCliRuntime,
   getCliRuntime,
+  setCliContext,
   setCliRuntime,
 } from '@/lib/runtime.ts';
 import { runCommandWithTestRuntime } from '@/test-utils/cli.ts';

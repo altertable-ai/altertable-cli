@@ -28,15 +28,15 @@ describe('default output sink', () => {
   });
 
   test('keeps stderr JSON-only in JSON mode', () => {
-    const { output } = createCliRuntime({
+    const runtime = createCliRuntime({
       debug: false,
       json: true,
       agent: false,
     });
 
-    output.writeMetadata(['Refreshing lakehouse credentials...']);
-    output.json = false;
-    output.writeMetadata(['After switching back to human output']);
+    runtime.output.writeMetadata(['Refreshing lakehouse credentials...']);
+    runtime.context = { debug: false, json: false, agent: false };
+    runtime.output.writeMetadata(['After switching back to human output']);
 
     expect(consoleError.mock.calls).toEqual([
       ['After switching back to human output'],

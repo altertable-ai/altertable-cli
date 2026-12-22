@@ -3,7 +3,6 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { setCliContext, getCliContext } from '@/context.ts';
 import { getManagementAuthHeader } from '@/lib/auth.ts';
 import { configGet, configSet, resolveOAuthBase } from '@/lib/config.ts';
 import { ConfigurationError, HttpError, NetworkError } from '@/lib/errors.ts';
@@ -14,7 +13,7 @@ import {
   ensureFreshAccessToken,
   storeOAuthTokens,
 } from '@/lib/oauth-profile.ts';
-import { createCliRuntime, refreshCliRuntimeContext } from '@/lib/runtime.ts';
+import { createCliRuntime, setCliContext } from '@/lib/runtime.ts';
 import { secretGet, secretSet } from '@/lib/secrets.ts';
 import { runWithCliRuntime } from '@/test-utils/runtime.ts';
 
@@ -221,7 +220,6 @@ describe('management request auth resolution', () => {
       agent: false,
     });
     await runWithCliRuntime(runtime, async () => {
-      refreshCliRuntimeContext(getCliContext());
       await sendHttp(
         { plane: 'management', method: 'GET', endpoint: '/whoami' },
         createExecutionContext(runtime)
@@ -257,7 +255,6 @@ describe('management request auth resolution', () => {
       agent: false,
     });
     await runWithCliRuntime(runtime, async () => {
-      refreshCliRuntimeContext(getCliContext());
       await sendHttp(
         {
           plane: 'management',
@@ -296,7 +293,6 @@ describe('management request auth resolution', () => {
       agent: false,
     });
     await runWithCliRuntime(runtime, async () => {
-      refreshCliRuntimeContext(getCliContext());
       // Simulate an out-of-band token rotation (e.g. a prior refresh in this process).
       secretSet('oauth/access-token', 'tok_b', profileName);
       await sendHttp(
@@ -306,8 +302,6 @@ describe('management request auth resolution', () => {
     });
 
     // The header reflects the rotated token, resolved live at send time.
-    expect(getManagementAuthHeader(profileName)).toBe(
-      'Authorization: Bearer tok_b'
-    );
+    expect(getManagementAuthHeader(profileName)).toBe('Bearer tok_b');
   });
 });

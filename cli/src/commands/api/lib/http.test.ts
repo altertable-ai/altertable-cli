@@ -14,11 +14,10 @@ import {
   resolveApiHttp,
   type ApiHttpArgs,
 } from '@/commands/api/lib/http.ts';
-import { setCliContext } from '@/context.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import { ParseError } from '@/lib/errors.ts';
 import { createExecutionContext } from '@/lib/execution-context.ts';
-import { getCliRuntime, refreshCliRuntimeContext } from '@/lib/runtime.ts';
+import { getCliRuntime, setCliContext } from '@/lib/runtime.ts';
 
 let testHome = '';
 let mockFile = '';
@@ -35,7 +34,6 @@ beforeEach(() => {
   process.env.ALTERTABLE_MANAGEMENT_API_BASE = 'https://app.example.com';
   process.env.ALTERTABLE_API_KEY = 'atm_test';
   setCliContext({ debug: false, json: false, agent: false });
-  refreshCliRuntimeContext(getCliRuntime().context);
 
   const runtime = getCliRuntime();
   runtime.output.writeRaw = body => {
@@ -231,7 +229,6 @@ describe('executeApiHttp', () => {
 
   test('GET --json writes raw API body', async () => {
     setCliContext({ debug: false, json: true, agent: false });
-    refreshCliRuntimeContext(getCliRuntime().context);
     stdout = '';
 
     writeFileSync(
@@ -445,7 +442,6 @@ describe('executeApiHttp', () => {
 
   test('DELETE with empty body emits deleted envelope with --json', async () => {
     setCliContext({ debug: false, json: true, agent: false });
-    refreshCliRuntimeContext(getCliRuntime().context);
     stdout = '';
 
     writeFileSync(

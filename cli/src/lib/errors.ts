@@ -79,9 +79,12 @@ export class CommandParseError extends Error {
   }
 }
 
+/** Error classes with a fixed exit code accept only the context. */
+type ErrorContext = Omit<CliErrorOptions, 'exitCode'>;
+
 export class ConfigurationError extends CliError {
-  constructor(message: string, options: CliErrorOptions = {}) {
-    super(message, { ...options, exitCode: options.exitCode ?? EXIT_CONFIG });
+  constructor(message: string, options: ErrorContext = {}) {
+    super(message, { ...options, exitCode: EXIT_CONFIG });
     this.name = 'ConfigurationError';
   }
 }
@@ -109,7 +112,6 @@ export class HttpError extends CliError {
   body: string;
   method: string;
   url: string;
-  parsedDetail?: string;
   retryAfterHeader?: string | null;
 
   constructor(options: {
@@ -117,52 +119,50 @@ export class HttpError extends CliError {
     body: string;
     method: string;
     url: string;
-    parsedDetail?: string;
-    exitCode?: number;
+    /** Replaces the default message for the status. */
+    message?: string;
+    details?: string;
     authPlane?: AuthPlane;
     retryAfterHeader?: string | null;
-    messageOverride?: string;
-    detailsOverride?: string;
   }) {
-    super(`Request failed with status ${options.status}.`, {
-      exitCode: options.exitCode ?? httpStatusKind(options.status).exitCode,
-      details: options.detailsOverride ?? options.parsedDetail,
-    });
+    super(
+      options.message ?? httpStatusMessage(options.status, options.authPlane),
+      {
+        exitCode: httpStatusKind(options.status).exitCode,
+        details: options.details,
+      }
+    );
     this.name = 'HttpError';
     this.status = options.status;
     this.body = options.body;
     this.method = options.method;
     this.url = options.url;
-    this.parsedDetail = options.parsedDetail;
     this.retryAfterHeader = options.retryAfterHeader;
-    this.message =
-      options.messageOverride ??
-      httpStatusMessage(options.status, options.authPlane);
   }
 }
 
 export class NetworkError extends CliError {
   constructor(
     message = 'Request failed (network error).',
-    options: CliErrorOptions = {}
+    options: ErrorContext = {}
   ) {
-    super(message, { ...options, exitCode: options.exitCode ?? EXIT_NETWORK });
+    super(message, { ...options, exitCode: EXIT_NETWORK });
     this.name = 'NetworkError';
   }
 }
 
 export class TimeoutError extends NetworkError {
-  constructor(message = 'Request timed out.', options: CliErrorOptions = {}) {
+  constructor(message = 'Request timed out.', options: ErrorContext = {}) {
     super(message, options);
     this.name = 'TimeoutError';
   }
 }
 
 export class ParseError extends CliError {
-  constructor(message: string, options: CliErrorOptions = {}) {
+  constructor(message: string, options: ErrorContext = {}) {
     super(message, {
       ...options,
-      exitCode: options.exitCode ?? EXIT_VALIDATION,
+      exitCode: EXIT_VALIDATION,
     });
     this.name = 'ParseError';
   }
@@ -243,12 +243,7 @@ export function errorCodeFromError(error: unknown): string {
 }
 
 export function serializeCliError(error: unknown): CliErrorJson {
-  const details =
-    error instanceof HttpError
-      ? error.parsedDetail
-      : error instanceof CliError
-        ? error.details
-        : undefined;
+  const details = error instanceof CliError ? error.details : undefined;
   return {
     error: true,
     code: errorCodeFromError(error),

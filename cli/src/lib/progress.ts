@@ -1,40 +1,20 @@
-import { isJsonOutput } from '@/context.ts';
+import { isJsonOutput } from '@/lib/runtime.ts';
 import { span } from '@/ui/document.ts';
 import { renderDisplayText } from '@/ui/terminal/styles.ts';
-
-export type ProgressHandle = {
-  done: (message?: string) => void;
-  fail: (message?: string) => void;
-};
 
 export type ProgressStatus = 'active' | 'success' | 'error';
 
 const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 const SPINNER_INTERVAL_MS = 80;
 
-const noopHandle: ProgressHandle = {
-  done() {},
-  fail() {},
-};
-
 export function shouldShowProgress(): boolean {
-  if (isJsonOutput()) {
-    return false;
-  }
-  if (process.stderr.isTTY !== true) {
-    return false;
-  }
-  return true;
+  return process.stderr.isTTY && !isJsonOutput();
 }
 
 export function formatUploadProgress(
   sentBytes: number,
   totalBytes: number
 ): string {
-  if (totalBytes <= 0) {
-    return renderDisplayText([span(`Uploading ${sentBytes} bytes`, 'muted')]);
-  }
-
   const percent = Math.min(100, Math.round((sentBytes / totalBytes) * 100));
   return renderDisplayText([
     span(`Uploading ${percent}% (${sentBytes}/${totalBytes} bytes)`, 'muted'),
@@ -54,54 +34,40 @@ export function formatProgressStatus(
   return renderDisplayText([span(message, 'muted')]);
 }
 
-export type UploadProgressReporter = {
-  report: (sentBytes: number, totalBytes: number) => void;
+type UploadProgressReporter = {
+  report: (sentBytes: number) => void;
   clear: () => void;
 };
 
 export function createUploadProgressReporter(
   totalBytes: number
 ): UploadProgressReporter {
-  if (!shouldShowProgress()) {
-    return {
-      report() {},
-      clear() {},
-    };
+  let lineLength = 0;
+
+  function report(sentBytes: number): void {
+    const line = formatUploadProgress(sentBytes, totalBytes);
+    process.stderr.write(`\r${line.padEnd(lineLength)}`);
+    lineLength = line.length;
   }
 
-  let previousLineLength = 0;
-
-  function report(sentBytes: number, total: number) {
-    const line = formatUploadProgress(sentBytes, total);
-    const padding =
-      previousLineLength > line.length
-        ? ' '.repeat(previousLineLength - line.length)
-        : '';
-    process.stderr.write(`\r${line}${padding}`);
-    previousLineLength = line.length;
+  function clear(): void {
+    process.stderr.write(`\r${' '.repeat(lineLength)}\r`);
   }
 
-  function clear() {
-    if (previousLineLength > 0) {
-      process.stderr.write(`\r${' '.repeat(previousLineLength)}\r`);
-      previousLineLength = 0;
-    }
-  }
-
-  report(0, totalBytes);
+  report(0);
   return { report, clear };
 }
 
-export function startProgress(message: string): ProgressHandle {
-  if (!shouldShowProgress()) {
-    return noopHandle;
-  }
+/** Starts a spinner and returns the function that replaces it with a final message. */
+export function startProgress(
+  message: string
+): (finalMessage?: string) => void {
+  if (!shouldShowProgress()) return () => {};
 
   const label = message.endsWith('…') ? message : `${message}…`;
   let frameIndex = 0;
-  let intervalId: ReturnType<typeof setInterval> | undefined;
 
-  function writeFrame() {
+  function writeFrame(): void {
     const frame = SPINNER_FRAMES[frameIndex % SPINNER_FRAMES.length] ?? '⠋';
     frameIndex += 1;
     process.stderr.write(
@@ -110,27 +76,11 @@ export function startProgress(message: string): ProgressHandle {
   }
 
   writeFrame();
-  intervalId = setInterval(writeFrame, SPINNER_INTERVAL_MS);
+  const interval = setInterval(writeFrame, SPINNER_INTERVAL_MS);
 
-  function clearLine(finalMessage?: string) {
-    if (intervalId !== undefined) {
-      clearInterval(intervalId);
-      intervalId = undefined;
-    }
+  return (finalMessage = '') => {
+    clearInterval(interval);
     process.stderr.write(`\r${' '.repeat(label.length + 4)}\r`);
-    if (finalMessage !== undefined && finalMessage.length > 0) {
-      process.stderr.write(`${finalMessage}\n`);
-      return;
-    }
-    process.stderr.write('\n');
-  }
-
-  return {
-    done(finalMessage?: string) {
-      clearLine(finalMessage);
-    },
-    fail(finalMessage?: string) {
-      clearLine(finalMessage);
-    },
+    process.stderr.write(`${finalMessage}\n`);
   };
 }

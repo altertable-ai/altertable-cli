@@ -1,4 +1,3 @@
-import { getCliContext } from '@/context.ts';
 import { CliError, ConfigurationError } from '@/lib/errors.ts';
 import type { ConfigureAuthPlane } from '@/lib/profile-status.ts';
 import {
@@ -10,6 +9,7 @@ import {
 import type { ProfileInspect } from '@/lib/profile/model.ts';
 import { listProfiles } from '@/lib/profile/model.ts';
 import { profileSwitchOption } from '@/lib/profile/views.ts';
+import { getCliContext } from '@/lib/runtime.ts';
 import { defaultPrompts, type Prompts } from '@/ui/prompts.ts';
 
 export function requireProfileName(name: string): string {

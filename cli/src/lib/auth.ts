@@ -1,7 +1,6 @@
 import { configGet } from '@/lib/config.ts';
 import { readEnv } from '@/lib/env.ts';
 import { CliError, ConfigurationError, EXIT_CONFIG } from '@/lib/errors.ts';
-import { optionalAuth } from '@/lib/execution-context.ts';
 import { isFromEnvProfile } from '@/lib/profile-store.ts';
 import { secretGet } from '@/lib/secrets.ts';
 
@@ -10,7 +9,7 @@ export function basicAuthToken(user: string, password: string): string {
 }
 
 export function basicAuthHeader(token: string): string {
-  return `Authorization: Basic ${token}`;
+  return `Basic ${token}`;
 }
 
 function storedLakehouseCredentialsExpired(profileName: string): boolean {
@@ -71,10 +70,6 @@ function storedLakehouseCredential(
   }
 
   return undefined;
-}
-
-export function hasLakehouseEnvCredentials(): boolean {
-  return envLakehouseCredential() !== undefined;
 }
 
 export function resolveLakehouseCredential(
@@ -138,7 +133,7 @@ export function getManagementAuthHeader(profileName: string): string {
   if (isFromEnvProfile(profileName)) {
     const envKey = readEnv('ALTERTABLE_API_KEY') ?? '';
     if (envKey) {
-      return `Authorization: Bearer ${envKey}`;
+      return `Bearer ${envKey}`;
     }
     throw new ConfigurationError(
       'No management credentials in the environment configuration. Set ALTERTABLE_API_KEY, or unset the ALTERTABLE_* configuration variables to use a stored profile.'
@@ -147,7 +142,7 @@ export function getManagementAuthHeader(profileName: string): string {
 
   const oauthToken = secretGet('oauth/access-token', profileName);
   if (oauthToken) {
-    return `Authorization: Bearer ${oauthToken}`;
+    return `Bearer ${oauthToken}`;
   }
 
   const key = secretGet('api-key', profileName);
@@ -156,7 +151,7 @@ export function getManagementAuthHeader(profileName: string): string {
       "No management credentials. Run 'altertable login', 'altertable profile configure --api-key atm_xxx --env <name>', or set ALTERTABLE_API_KEY."
     );
   }
-  return `Authorization: Bearer ${key}`;
+  return `Bearer ${key}`;
 }
 
 export function requireManagementEnv(profileName: string): string {
@@ -177,6 +172,18 @@ export function requireManagementEnv(profileName: string): string {
     );
   }
   return env;
+}
+
+/** Resolves credentials that may be absent; failures to read them still throw. */
+export function optionalAuth(resolve: () => string): string | undefined {
+  try {
+    return resolve();
+  } catch (error) {
+    if (error instanceof ConfigurationError) {
+      return undefined;
+    }
+    throw error;
+  }
 }
 
 export type ManagementPlaneRequirement = {

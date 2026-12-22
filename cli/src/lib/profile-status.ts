@@ -1,7 +1,7 @@
 import { configGet } from '@/lib/config.ts';
-import { CliError } from '@/lib/errors.ts';
+import { errorMessage } from '@/lib/errors.ts';
 import type { ExecutionContext } from '@/lib/execution-context.ts';
-import { sendHttp, type HttpRequest } from '@/lib/http-request.ts';
+import { sendHttp } from '@/lib/http-request.ts';
 import { buildLakehouseVerifyRequest } from '@/lib/lakehouse/query.ts';
 import type { WhoamiResponse } from '@/lib/management/model.ts';
 import { formatWhoamiPrincipalLine } from '@/lib/management/render.ts';
@@ -21,59 +21,41 @@ export type ConfigureVerifyResult = {
   errors: ConfigureVerifyError[];
 };
 
-function parseWhoamiPrincipalName(body: string): string {
-  try {
-    const data = JSON.parse(body) as WhoamiResponse;
-    return formatWhoamiPrincipalLine(data);
-  } catch {
-    return 'authenticated';
-  }
-}
-
-function getErrorMessage(error: unknown): string {
-  if (error instanceof CliError || error instanceof Error) {
-    return error.message;
-  }
-  return 'Verification failed.';
-}
-
 type ConfigureVerifier = {
   progressLabel: string;
   failureLabel: string;
-  request: () => HttpRequest;
-  parse?: (body: string) => string;
-  successMessage: (result: string) => string;
+  /** Resolves to the message shown on success. */
+  verify: (execution: ExecutionContext) => Promise<string>;
 };
 
-const CONFIGURE_VERIFY_PLANES = {
+const CONFIGURE_VERIFIERS: Record<ConfigureAuthPlane, ConfigureVerifier> = {
   management: {
     progressLabel: 'Verifying management API key',
     failureLabel: 'Management API key verification failed.',
-    request: () => ({
-      plane: 'management',
-      method: 'GET',
-      endpoint: '/whoami',
-    }),
-    parse: parseWhoamiPrincipalName,
-    successMessage: principalLine =>
-      `Management API key verified (${principalLine}).`,
+    async verify(execution) {
+      const body = await sendHttp(
+        { plane: 'management', method: 'GET', endpoint: '/whoami' },
+        execution
+      );
+      return `Management API key verified (${describePrincipal(body)}).`;
+    },
   },
   lakehouse: {
     progressLabel: 'Verifying lakehouse credentials',
     failureLabel: 'Lakehouse credentials verification failed.',
-    request: buildLakehouseVerifyRequest,
-    successMessage: () => 'Lakehouse credentials verified.',
+    async verify(execution) {
+      await sendHttp(buildLakehouseVerifyRequest(), execution);
+      return 'Lakehouse credentials verified.';
+    },
   },
-} satisfies Record<ConfigureAuthPlane, ConfigureVerifier>;
+};
 
-async function verifyPlane(
-  plane: ConfigureAuthPlane,
-  execution: ExecutionContext
-): Promise<string> {
-  const verifier: ConfigureVerifier = CONFIGURE_VERIFY_PLANES[plane];
-  const response = await sendHttp(verifier.request(), execution);
-  const result = verifier.parse ? verifier.parse(response) : response;
-  return verifier.successMessage(result);
+function describePrincipal(body: string): string {
+  try {
+    return formatWhoamiPrincipalLine(JSON.parse(body) as WhoamiResponse);
+  } catch {
+    return 'authenticated';
+  }
 }
 
 export async function configureVerify(
@@ -88,15 +70,15 @@ export async function configureVerify(
   };
 
   for (const plane of planes) {
-    const verifier = CONFIGURE_VERIFY_PLANES[plane];
-    const progress = startProgress(verifier.progressLabel);
+    const verifier = CONFIGURE_VERIFIERS[plane];
+    const stopProgress = startProgress(verifier.progressLabel);
     try {
-      const successMessage = await verifyPlane(plane, execution);
-      progress.done(formatProgressStatus('success', successMessage));
+      const successMessage = await verifier.verify(execution);
+      stopProgress(formatProgressStatus('success', successMessage));
       result.verified[plane] = true;
     } catch (error) {
-      progress.fail(formatProgressStatus('error', verifier.failureLabel));
-      result.errors.push({ plane, message: getErrorMessage(error) });
+      stopProgress(formatProgressStatus('error', verifier.failureLabel));
+      result.errors.push({ plane, message: errorMessage(error) });
     }
   }
 

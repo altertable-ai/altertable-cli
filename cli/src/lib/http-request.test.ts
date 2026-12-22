@@ -9,7 +9,7 @@ import type { ExecutionContext } from '@/lib/execution-context.ts';
 import { sendHttp, type HttpRequest } from '@/lib/http-request.ts';
 import { provisionLakehouseCredential } from '@/lib/lakehouse-provision.ts';
 import { FROM_ENV_PSEUDOPROFILE_NAME } from '@/lib/profile-store.ts';
-import { createCliRuntime, type CliRuntime } from '@/lib/runtime.ts';
+import { type CliRuntime, createCliRuntime } from '@/lib/runtime.ts';
 import { secretGet, secretSet } from '@/lib/secrets.ts';
 import { runWithCliRuntime } from '@/test-utils/runtime.ts';
 

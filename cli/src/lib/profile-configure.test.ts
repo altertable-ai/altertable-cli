@@ -3,7 +3,6 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { setCliContext } from '@/context.ts';
 import { configGet } from '@/lib/config.ts';
 import { ConfigurationError } from '@/lib/errors.ts';
 import {
@@ -14,7 +13,7 @@ import {
   hasConfigureCredentialFlags,
   runConfigureWizard,
 } from '@/lib/profile-configure.ts';
-import { createCliRuntime } from '@/lib/runtime.ts';
+import { createCliRuntime, setCliContext } from '@/lib/runtime.ts';
 import { secretGet } from '@/lib/secrets.ts';
 import { runWithCliRuntime } from '@/test-utils/runtime.ts';
 import type { Prompts } from '@/ui/prompts.ts';

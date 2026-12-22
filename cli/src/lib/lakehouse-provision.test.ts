@@ -9,11 +9,10 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { setCliContext } from '@/context.ts';
 import { configGet, configSet } from '@/lib/config.ts';
 import { createExecutionContext } from '@/lib/execution-context.ts';
 import { sendHttp } from '@/lib/http-request.ts';
-import { getCliRuntime, refreshCliRuntimeContext } from '@/lib/runtime.ts';
+import { getCliRuntime, setCliContext } from '@/lib/runtime.ts';
 import { secretGet, secretSet } from '@/lib/secrets.ts';
 import { USER_AGENT } from '@/version.ts';
 
@@ -50,7 +49,6 @@ beforeEach(() => {
   configSet('management_api_base', 'https://app.example.com', profileName);
   configSet('api_key_env', 'env-1', profileName);
   secretSet('api-key', 'atm_test', profileName);
-  refreshCliRuntimeContext(getCliRuntime().context);
 });
 
 afterEach(() => {
@@ -298,6 +296,7 @@ describe('lakehouse credential recovery after 401', () => {
   test('does not re-provision on 401 when env credentials are in use', async () => {
     storeProvisionedCredential();
     process.env.ALTERTABLE_BASIC_AUTH_TOKEN = 'env-token';
+    process.env.ALTERTABLE_API_BASE = 'https://api.example.com';
     try {
       writeFileSync(
         mockFile,
@@ -318,6 +317,7 @@ describe('lakehouse credential recovery after 401', () => {
       expect(readFileSync(logFile, 'utf8')).not.toContain('/whoami');
     } finally {
       delete process.env.ALTERTABLE_BASIC_AUTH_TOKEN;
+      delete process.env.ALTERTABLE_API_BASE;
     }
   });
 

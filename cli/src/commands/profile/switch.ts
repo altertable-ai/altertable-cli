@@ -2,12 +2,12 @@ import {
   promptProfileSwitch,
   requireProfileName,
 } from '@/commands/profile/lib/profile.ts';
-import { getCliContext, isJsonOutput } from '@/context.ts';
 import { writeCommandOutput } from '@/lib/command-output.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { CliError } from '@/lib/errors.ts';
 import { setActiveProfile } from '@/lib/profile-store.ts';
 import { assertNoEnvConfigMode } from '@/lib/profile/model.ts';
+import { getCliContext, isJsonOutput } from '@/lib/runtime.ts';
 
 export const profileSwitchCommand = defineCommand({
   metadata: {

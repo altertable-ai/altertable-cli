@@ -4,11 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { executeApiHttp, resolveApiHttp } from '@/commands/api/lib/http.ts';
-import { setCliContext } from '@/context.ts';
 import { OPENAPI_OPERATIONS } from '@/generated/openapi-operations.ts';
 import { createExecutionContext } from '@/lib/execution-context.ts';
-import { encodeManagementEndpoint } from '@/lib/management-endpoint.ts';
-import { getCliRuntime, refreshCliRuntimeContext } from '@/lib/runtime.ts';
+import { encodeManagementEndpoint } from '@/lib/management/request.ts';
+import { getCliRuntime, setCliContext } from '@/lib/runtime.ts';
 
 const PLACEHOLDER_VALUES: Record<string, string> = {
   environment_id: 'production',
@@ -37,7 +36,6 @@ beforeEach(() => {
   process.env.ALTERTABLE_MANAGEMENT_API_BASE = 'https://app.example.com';
   process.env.ALTERTABLE_API_KEY = 'atm_test';
   setCliContext({ debug: false, json: true, agent: false });
-  refreshCliRuntimeContext(getCliRuntime().context);
 });
 
 afterEach(() => {

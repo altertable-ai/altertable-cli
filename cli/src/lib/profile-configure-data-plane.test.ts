@@ -3,10 +3,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { getBootstrapCliContext } from '@/context.ts';
 import { configGet } from '@/lib/config.ts';
 import { configureRunSet } from '@/lib/profile-configure-core.ts';
-import { createCliRuntime } from '@/lib/runtime.ts';
+import { createCliRuntime, getCliContext } from '@/lib/runtime.ts';
 import { secretGet } from '@/lib/secrets.ts';
 import { runWithCliRuntime } from '@/test-utils/runtime.ts';
 
@@ -16,7 +15,7 @@ const profileName = 'default';
 function runInTestHome<T>(run: () => T | Promise<T>): T | Promise<T> {
   process.env.ALTERTABLE_CONFIG_HOME = testHome;
   process.env.ALTERTABLE_SECRET_BACKEND = 'file';
-  const runtime = createCliRuntime(getBootstrapCliContext());
+  const runtime = createCliRuntime(getCliContext());
   return runWithCliRuntime(runtime, run);
 }
 
