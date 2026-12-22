@@ -551,6 +551,29 @@ describe('renderQueryMarkdown', () => {
     );
   });
 
+  test('keeps very long strings inside JSON cells', () => {
+    const long = 'x'.repeat(3_000_000);
+    const result = {
+      metadata: {},
+      columns: ['payload'],
+      rows: [[{ id: 1, long, last: 2 }]],
+    };
+
+    const output = renderQueryMarkdown(result);
+
+    expect(output.includes(`{"id":1,"long":"${long}","last":2}`)).toBe(true);
+  });
+
+  test('keeps a markdown header on one line', () => {
+    const output = renderQueryMarkdown({
+      metadata: {},
+      columns: ['first\nsecond'],
+      rows: [[1]],
+    });
+
+    expect(output).toStartWith('| first second |\n| --- |');
+  });
+
   test('sanitizes query IDs', () => {
     const result = {
       metadata: { query_id: 'query\u001b]0;spoofed\u0007' },

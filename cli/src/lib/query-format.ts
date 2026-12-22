@@ -15,6 +15,7 @@ import {
   type QueryDataType,
 } from '@/lib/query-column-types.ts';
 import {
+  jsonTokens,
   redactPasswordFieldInText,
   redactSensitiveJsonText,
 } from '@/lib/redact.ts';
@@ -76,7 +77,9 @@ export function renderQueryMarkdown(
     return comment || '(no rows)';
   }
   const table = [
-    markdownRow(columns.map(column => renderDisplayText(column.name))),
+    markdownRow(
+      columns.map(({ name }) => renderDisplayText(name.replaceAll('\n', ' ')))
+    ),
     markdownRow(columns.map(() => '---')),
     ...result.rows.map(row =>
       markdownRow(
@@ -309,16 +312,15 @@ function redactedJson(value: string): string | undefined {
   }
 }
 
-const JSON_TOKEN_PATTERN =
-  /(?<key>"(?:\\.|[^"\\])*")(?=\s*:)|(?<string>"(?:\\.|[^"\\])*")|(?<literal>\b(?:true|false|null)\b)|(?<number>-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|(?<other>[^"\w-]+|.)/gs;
-
 function jsonSpans(json: string): DisplaySpan[] {
-  return [...json.matchAll(JSON_TOKEN_PATTERN)].map(({ 0: text, groups }) => {
-    if (groups?.key) return span(text, 'accent');
-    if (groups?.string) return span(text, 'string');
-    if (groups?.literal) {
-      return span(text, text === 'true' ? 'boolean' : 'subtle');
-    }
-    return groups?.number ? span(text, 'number') : span(text);
-  });
+  return Array.from(jsonTokens(json), ({ token, isKey }) =>
+    span(token, isKey ? 'accent' : jsonTokenStyle(token))
+  );
+}
+
+function jsonTokenStyle(token: string): DisplayTextStyle | undefined {
+  if (token.startsWith('"')) return 'string';
+  if (token === 'true') return 'boolean';
+  if (token === 'false' || token === 'null') return 'subtle';
+  return /^[-\d]/.test(token) ? 'number' : undefined;
 }

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { join } from 'node:path';
 
 import { runCommandWithTestRuntime } from '@/test-utils/cli.ts';
 import {
@@ -40,11 +41,57 @@ describe('upload command', () => {
     expect(log).not.toContain('id,name');
   });
 
+  test('sends the content type of the file extension or --format', async () => {
+    const contentTypes: (string | null)[] = [];
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch(request) {
+        contentTypes.push(request.headers.get('content-type'));
+        return Response.json({ ok: true });
+      },
+    });
+    delete process.env.ALTERTABLE_MOCK_HTTP_FILE;
+    process.env.ALTERTABLE_API_BASE = server.url.origin;
+    const upload = (name: string, ...flags: string[]) =>
+      runCommandWithTestRuntime([
+        'upload',
+        workspace.writeFile(name, 'content'),
+        '--to',
+        'memory.main.users',
+        ...flags,
+      ]);
+    try {
+      await upload('data.CSV');
+      await upload('data.JSON');
+      await upload('data.parquet');
+      await upload('data.txt', '--format', 'csv');
+      expect(upload('data.xml')).rejects.toThrow(
+        'Could not infer the input format'
+      );
+    } finally {
+      await server.stop(true);
+    }
+
+    expect(contentTypes).toEqual([
+      'text/csv',
+      'application/json',
+      'application/vnd.apache.parquet',
+      'text/csv',
+    ]);
+  });
+
   test('rejects missing files and directories', async () => {
     const directory = workspace.createDirectory('directory');
     const baseArgs = ['upload'];
 
-    for (const file of [`${workspace.home}/missing.csv`, directory]) {
+    const belowFile = join(workspace.writeFile('data.csv', ''), 'nested.csv');
+
+    for (const file of [
+      `${workspace.home}/missing.csv`,
+      directory,
+      belowFile,
+    ]) {
       try {
         await runCommandWithTestRuntime([
           ...baseArgs,

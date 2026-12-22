@@ -32,6 +32,25 @@ function writeAppFile() {
 }
 
 describe('app validate', () => {
+  test('treats null diagnostics as none', async () => {
+    const file = writeAppFile();
+    workspace.writeMocks([
+      {
+        urlPattern: '/data_apps/validate',
+        method: 'POST',
+        body: '{"errors":null,"warnings":null}',
+      },
+    ]);
+
+    const result = await runCommandWithTestRuntime(
+      ['app', 'validate', '--file', file],
+      { debug: false, json: false, agent: false }
+    );
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout.join('')).toContain('Data app is valid.');
+  });
+
   test('posts the source from disk and exits non-zero when the API returns errors', async () => {
     const file = writeAppFile();
     workspace.writeMocks([

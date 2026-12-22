@@ -29,7 +29,7 @@ export type RequestOptions = {
 };
 
 const RELEASES_PAGE = `https://github.com/${CLI_PACKAGE_METADATA.repositorySlug}/releases`;
-const METADATA_TIMEOUT_MS = 10_000;
+export const METADATA_TIMEOUT_MS = 10_000;
 // Covers the full release binary body (~100 MB), not just the response headers.
 const DOWNLOAD_TIMEOUT_MS = 300_000;
 

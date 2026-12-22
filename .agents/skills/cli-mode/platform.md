@@ -17,7 +17,7 @@ Only review guards these. Lint already rejects `console`, `fetch`, `process.env`
 | JSON request bodies   | `json` on `HttpRequest` from `lib/http-request.ts`                         | `JSON.stringify` with a hand-set `contentType`                    |
 | Thrown values         | `errorMessage` and `isErrnoError` from `lib/errors.ts`                    | `instanceof Error ? … : String(…)` or casts to read `error.code`  |
 | Retries               | `lib/http-retry.ts`, applied inside `lib/http.ts`                         | Retry loops in commands                                           |
-| Profiles and secrets  | `lib/profile/model.ts`, `lib/secrets.ts`                | Reading config files or keychains directly                        |
+| Profiles and secrets  | `lib/profile/model.ts` and `lib/secrets.ts`                               | Reading config files or keychains directly                        |
 | File arguments        | `readFileArgument` from `lib/file-argument.ts`                            | Command-local `@file` and `@-` handling                           |
 | Counts in messages    | `pluralize` and `pluralizeLabel` from `lib/pluralize.ts`                  | Inline `s` suffixes                                               |
 | Test and example data | `brightfold` from `test-utils/world.ts`                                   | Acme, Jane, Alice, foo, and other placeholders                    |

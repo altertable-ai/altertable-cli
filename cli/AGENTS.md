@@ -118,8 +118,7 @@ altertable
 
 `query`, `append`, `catalog`, `api`, and `completion` combine direct parent behavior with
 real subcommands. The parser resolves one invocation from command metadata, then executes
-only the selected handler. Declare intentional direct/subcommand ambiguity through command
-metadata; do not inspect or rewrite raw argv in parent handlers.
+only the selected handler. Do not inspect or rewrite raw argv in parent handlers.
 
 ## Playbooks
 

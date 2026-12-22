@@ -40,13 +40,10 @@ export function redactSensitiveJsonValue(value: unknown): unknown {
 export function redactSensitiveJsonText(source: string): string {
   JSON.parse(source);
   let output = '';
-  let position = 0;
   let redactNextValue = false;
   let redactedDepth = 0;
 
-  while (position < source.length) {
-    const token = readJsonToken(source, position);
-    position += token.length;
+  for (const { token, isKey } of jsonTokens(source)) {
     const opens = token === '{' || token === '[';
 
     if (redactedDepth > 0) {
@@ -61,11 +58,26 @@ export function redactSensitiveJsonText(source: string): string {
       continue;
     }
     output += token;
-    if (token.startsWith('"') && isFollowedByColon(source, position)) {
+    if (isKey) {
       redactNextValue = isSensitiveJsonKey(JSON.parse(token) as string);
     }
   }
   return output;
+}
+
+/** Splits valid JSON into its source text, whitespace included. */
+export function* jsonTokens(
+  source: string
+): Generator<{ token: string; isKey: boolean }> {
+  let position = 0;
+  while (position < source.length) {
+    const token = readJsonToken(source, position);
+    position += token.length;
+    yield {
+      token,
+      isKey: token.startsWith('"') && isFollowedByColon(source, position),
+    };
+  }
 }
 
 function readJsonToken(source: string, start: number): string {

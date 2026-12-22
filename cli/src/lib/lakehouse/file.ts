@@ -84,9 +84,13 @@ export async function sendLakehouseFile(
 }
 
 function getFileSizeBytes(filePath: string): number {
-  const stats = statSync(filePath, { throwIfNoEntry: false });
-  if (!stats?.isFile()) throw new CliError(`File not found: ${filePath}`);
-  return stats.size;
+  try {
+    const stats = statSync(filePath);
+    if (stats.isFile()) return stats.size;
+  } catch {
+    // Missing, unreadable, and not-a-directory paths all fail below.
+  }
+  throw new CliError(`File not found: ${filePath}`);
 }
 
 function inferFileFormat(filePath: string): LakehouseFileFormat {

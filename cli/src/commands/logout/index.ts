@@ -7,6 +7,7 @@ import { ConfigurationError } from '@/lib/errors.ts';
 import { pluralizeLabel } from '@/lib/pluralize.ts';
 import {
   assertNoEnvConfigMode,
+  ensureProfileExists,
   listProfileNames,
   profilesDir,
   resolveWorkingProfile,
@@ -40,6 +41,8 @@ export const logoutCommand = defineCommand({
 
 async function clearOtherProfiles(sink: OutputSink): Promise<void> {
   const keptProfile = resolveWorkingProfile(getCliContext().profile);
+  // A stale active profile resolves to a default that may not exist yet.
+  ensureProfileExists(keptProfile);
   setActiveProfile(keptProfile);
   const removed = listProfileNames().filter(name => name !== keptProfile);
   for (const name of removed) deleteProfile(name);

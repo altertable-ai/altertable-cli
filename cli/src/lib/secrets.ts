@@ -289,7 +289,12 @@ function createMacosKeychain(secretProcess: SecretProcess): NativeVault {
       [action, '-s', 'altertable', '-a', account, ...extraArgs],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
     );
-    if (result.status === KEYCHAIN_ITEM_NOT_FOUND_STATUS) return undefined;
+    if (
+      result.status === KEYCHAIN_ITEM_NOT_FOUND_STATUS &&
+      action !== 'add-generic-password'
+    ) {
+      return undefined;
+    }
     if (result.status !== 0) throw new CliError(`${failure} (${account}).`);
     return String(result.stdout);
   }

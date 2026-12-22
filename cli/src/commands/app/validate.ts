@@ -48,14 +48,13 @@ export const appValidateCommand = defineCommand({
 });
 
 type ValidationResponse = {
-  errors?: ValidationDiagnostic[];
-  warnings?: ValidationDiagnostic[];
+  errors?: ValidationDiagnostic[] | null;
+  warnings?: ValidationDiagnostic[] | null;
 };
 
-function formatValidationSummary({
-  errors = [],
-  warnings = [],
-}: ValidationResponse): string {
+function formatValidationSummary(response: ValidationResponse): string {
+  const errors = response.errors ?? [];
+  const warnings = response.warnings ?? [];
   if (errors.length === 0 && warnings.length === 0) {
     return 'Data app is valid.';
   }

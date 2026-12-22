@@ -9,6 +9,7 @@ import { resolveProcessExecutablePath } from '@/lib/update/executable-path.ts';
 import {
   downloadAsset,
   fetchGitHubBinaryRelease,
+  METADATA_TIMEOUT_MS,
   type GitHubBinaryRelease,
   type RequestOptions,
 } from '@/lib/update/releases.ts';
@@ -142,18 +143,18 @@ async function installGitHubBinaryRelease(
 
 async function downloadVerifiedBinary(
   release: GitHubBinaryRelease,
-  { fetchImpl, timeoutMs, downloadTimeoutMs }: InstallOptions
+  {
+    fetchImpl,
+    timeoutMs = METADATA_TIMEOUT_MS,
+    downloadTimeoutMs,
+  }: InstallOptions
 ): Promise<Uint8Array> {
-  const [binary, checksums] = await Promise.all([
-    downloadAsset(release.assetDownloadUrl, release.assetName, {
-      timeoutMs: downloadTimeoutMs,
-      fetchImpl,
-    }),
-    downloadAsset(release.checksumsDownloadUrl, RELEASE_CHECKSUMS_ASSET, {
-      timeoutMs,
-      fetchImpl,
-    }),
-  ]);
+  // Checksums come first: they are tiny, and without them the binary is useless.
+  const checksums = await downloadAsset(
+    release.checksumsDownloadUrl,
+    RELEASE_CHECKSUMS_ASSET,
+    { timeoutMs, fetchImpl }
+  );
   const expectedHash = findChecksum(
     new TextDecoder().decode(checksums),
     release.assetName
@@ -161,6 +162,11 @@ async function downloadVerifiedBinary(
   if (!expectedHash) {
     throw new CliError(`Checksum file did not include ${release.assetName}.`);
   }
+  const binary = await downloadAsset(
+    release.assetDownloadUrl,
+    release.assetName,
+    { timeoutMs: downloadTimeoutMs, fetchImpl }
+  );
   if (createHash('sha256').update(binary).digest('hex') !== expectedHash) {
     throw new CliError(
       `Checksum verification failed for ${release.assetName}.`

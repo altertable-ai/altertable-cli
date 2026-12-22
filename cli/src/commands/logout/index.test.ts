@@ -119,6 +119,23 @@ describe('logout command', () => {
     expect(secretGet('api-key', 'keeper')).toBe('atm_keeper');
   });
 
+  test('--except-current falls back to default when the active profile is gone', async () => {
+    configSet('api_key_env', 'staging', 'other');
+    setActiveProfile('other');
+    configSet('api_key_env', 'production', 'gone');
+    setActiveProfile('gone');
+    rmSync(join(testHome, 'profiles', 'gone'), { recursive: true });
+    rmSync(join(testHome, 'profiles', 'default'), {
+      recursive: true,
+      force: true,
+    });
+
+    await runCommandWithTestRuntime(['logout', '--except-current']);
+
+    expect(getActiveProfileName()).toBe('default');
+    expect(listProfileNames()).toEqual(['default']);
+  });
+
   test('--except-current succeeds when there is nothing else to clear', async () => {
     configSet('api_key_env', 'production', 'default');
     secretSet('api-key', 'atm_stored', 'default');
