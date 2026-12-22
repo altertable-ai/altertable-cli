@@ -9,7 +9,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
-const cliRoot = resolve(import.meta.dir, '../..');
+const cliRoot = resolve(import.meta.dir, '../../..');
 const fixture = join(
   import.meta.dir,
   'fixtures',

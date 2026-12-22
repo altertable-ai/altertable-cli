@@ -22,7 +22,7 @@ import {
 } from '@/lib/global-flags.ts';
 import { profilesDir, resolveProfileReference } from '@/lib/profile-store.ts';
 import { getCliContext, isJsonOutput, setCliContext } from '@/lib/runtime.ts';
-import { maybeShowUpdateNotice } from '@/lib/updater.ts';
+import { maybeShowUpdateNotice } from '@/lib/update/check.ts';
 import { showAltertableUsage, showCommandExamples } from '@/lib/usage.ts';
 import {
   renderCliError,

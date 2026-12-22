@@ -29,42 +29,36 @@ import {
   NetworkError,
   TimeoutError,
 } from '@/lib/errors.ts';
-import { resolveProcessExecutablePath } from '@/lib/executable-path.ts';
 import { createCliRuntime } from '@/lib/runtime.ts';
-import { UpdaterConfig } from '@/lib/updater-config.ts';
+import { checkForUpdate, maybeShowUpdateNotice } from '@/lib/update/check.ts';
+import { resolveProcessExecutablePath } from '@/lib/update/executable-path.ts';
 import {
-  checkForUpdate,
-  compareVersions,
   createInstallPlan,
   detectCurrentInstallation,
   detectInstallManager,
-  detectReleasePlatform,
+  installCliUpdate,
+  recommendedInstallCommand,
+} from '@/lib/update/install.ts';
+import {
   fetchGitHubBinaryRelease,
   fetchLatestRelease,
-  getUpdateCheckInterval,
-  installCliUpdate,
-  installGitHubBinaryRelease,
-  maybeShowUpdateNotice,
-  packageReleaseUrl,
-  parseChecksums,
-  readUpdateState,
-  recommendedInstallCommand,
   releaseAssetName,
   releaseUrlForSource,
   resolveUpdateSource,
-  shouldRunAutomaticUpdateCheck,
-  verifySha256,
-} from '@/lib/updater.ts';
+} from '@/lib/update/releases.ts';
+import { compareVersions, isValidVersion } from '@/lib/update/version.ts';
 import { CLI_PACKAGE_METADATA } from '@/package-metadata.ts';
 import { runWithCliRuntime } from '@/test-utils/runtime.ts';
 import { VERSION } from '@/version.ts';
 
 let testHome = '';
-const packageJsonPath = resolve(import.meta.dir, '../../package.json');
+const packageJsonPath = resolve(import.meta.dir, '../../../package.json');
 const UPDATE_TEST_VERSION = `${Number(VERSION.split('.')[0]) + 1}.0.0`;
 const LINUX_X64_ASSET = 'altertable-linux-x64';
 const LINUX_X64_DOWNLOAD_URL = `https://download.example/${LINUX_X64_ASSET}`;
 const CHECKSUMS_DOWNLOAD_URL = 'https://download.example/checksums.txt';
+
+const HUMAN_CONTEXT = { debug: false, json: false, agent: false };
 
 type CapturedCommandOutput = {
   stdout: string[];
@@ -79,6 +73,7 @@ beforeEach(() => {
 afterEach(() => {
   rmSync(testHome, { recursive: true, force: true });
   delete process.env.ALTERTABLE_CONFIG_HOME;
+  delete process.env.ALTERTABLE_UPDATE_SOURCE;
   delete process.env.ALTERTABLE_UPDATE_REGISTRY_URL;
   delete process.env.ALTERTABLE_UPDATE_GITHUB_REPO;
   delete process.env.ALTERTABLE_NO_UPDATE_CHECK;
@@ -116,7 +111,7 @@ function githubReleaseMetadata(
         browser_download_url: LINUX_X64_DOWNLOAD_URL,
       },
       {
-        name: UpdaterConfig.checksumsAssetName,
+        name: 'checksums.txt',
         browser_download_url: CHECKSUMS_DOWNLOAD_URL,
       },
     ],
@@ -225,8 +220,6 @@ describe('package metadata', () => {
     expect(repositorySlugFromPackageJson(packageJson)).toBe(
       CLI_PACKAGE_METADATA.repositorySlug
     );
-    expect(UpdaterConfig.packageName).toBe(CLI_PACKAGE_METADATA.name);
-    expect(UpdaterConfig.githubRepo).toBe(CLI_PACKAGE_METADATA.repositorySlug);
   });
 });
 
@@ -237,28 +230,28 @@ describe('version comparison', () => {
     expect(compareVersions('1.2.0', '1.2.0-beta.1')).toBe(1);
     expect(compareVersions('1.2.0-beta.2', '1.2.0-beta.10')).toBe(-1);
   });
+
+  test('recognizes complete semantic versions only', () => {
+    expect(isValidVersion('v1.2.0-rc.1')).toBe(true);
+    for (const version of ['', '1.2', 'latest']) {
+      expect(isValidVersion(version)).toBe(false);
+    }
+  });
 });
 
 describe('release discovery', () => {
-  test('builds package URLs and install specs from updater config', () => {
-    expect(packageReleaseUrl(`v${UPDATE_TEST_VERSION}`)).toBe(
-      `${UpdaterConfig.sources.npm.packageBaseUrl}/${encodeURIComponent(
-        UpdaterConfig.packageName
-      )}/v/${UPDATE_TEST_VERSION}`
-    );
+  test('builds the install command for a version', () => {
     expect(createInstallPlan(UPDATE_TEST_VERSION, 'npm').display).toBe(
-      `npm install -g ${UpdaterConfig.packageName}@${UPDATE_TEST_VERSION}`
+      `npm install -g @altertable/cli@${UPDATE_TEST_VERSION}`
     );
   });
 
   test('builds source-aware release URLs for explicit target versions', () => {
     expect(releaseUrlForSource('npm', `v${UPDATE_TEST_VERSION}`)).toBe(
-      `${UpdaterConfig.sources.npm.packageBaseUrl}/${encodeURIComponent(
-        UpdaterConfig.packageName
-      )}/v/${UPDATE_TEST_VERSION}`
+      `https://www.npmjs.com/package/%40altertable%2Fcli/v/${UPDATE_TEST_VERSION}`
     );
     expect(releaseUrlForSource('github', `v${UPDATE_TEST_VERSION}`)).toBe(
-      `${UpdaterConfig.sources.github.webBaseUrl}/${UpdaterConfig.githubRepo}/releases/tag/v${UPDATE_TEST_VERSION}`
+      `https://github.com/altertable-ai/altertable-cli/releases/tag/v${UPDATE_TEST_VERSION}`
     );
   });
 
@@ -273,12 +266,10 @@ describe('release discovery', () => {
 
     process.env.ALTERTABLE_UPDATE_REGISTRY_URL =
       'https://registry.example.test/custom/';
-    await fetchLatestRelease({ source: 'npm', fetchImpl });
+    await fetchLatestRelease({ fetchImpl });
 
     expect(requestedUrls[0]).toBe(
-      `https://registry.example.test/custom/${encodeURIComponent(
-        UpdaterConfig.packageName
-      )}/latest`
+      'https://registry.example.test/custom/%40altertable%2Fcli/latest'
     );
   });
 
@@ -295,19 +286,19 @@ describe('release discovery', () => {
     }) as typeof fetch;
 
     process.env.ALTERTABLE_UPDATE_GITHUB_REPO = 'example/custom-cli';
-    const release = await fetchLatestRelease({ source: 'github', fetchImpl });
+    process.env.ALTERTABLE_UPDATE_SOURCE = 'github';
+    const release = await fetchLatestRelease({ fetchImpl });
 
     expect(requestedUrls[0]).toBe(
-      `${UpdaterConfig.sources.github.apiBaseUrl}/example/custom-cli/releases/latest`
+      'https://api.github.com/repos/example/custom-cli/releases/latest'
     );
     expect(release.releaseUrl).toBe(
-      `${UpdaterConfig.sources.github.webBaseUrl}/${UpdaterConfig.githubRepo}/releases`
+      'https://github.com/altertable-ai/altertable-cli/releases'
     );
   });
 
   test('reads npm latest metadata', async () => {
     const release = await fetchLatestRelease({
-      source: 'npm',
       fetchImpl: jsonFetch({ version: UPDATE_TEST_VERSION }),
     });
 
@@ -319,8 +310,8 @@ describe('release discovery', () => {
   });
 
   test('reads GitHub latest release metadata', async () => {
+    process.env.ALTERTABLE_UPDATE_SOURCE = 'github';
     const release = await fetchLatestRelease({
-      source: 'github',
       fetchImpl: jsonFetch(githubReleaseMetadata()),
     });
 
@@ -334,7 +325,6 @@ describe('release discovery', () => {
   test('explains missing npm release metadata', async () => {
     try {
       await fetchLatestRelease({
-        source: 'npm',
         fetchImpl: (async () =>
           new Response('missing', { status: 404 })) as unknown as typeof fetch,
       });
@@ -342,10 +332,10 @@ describe('release discovery', () => {
     } catch (error) {
       expect(error).toBeInstanceOf(Error);
       expect((error as Error).message).toBe(
-        `No published npm release found for ${UpdaterConfig.packageName}.`
+        'No published npm release found for @altertable/cli.'
       );
       expect((error as { details?: string }).details).toContain(
-        'Try GitHub releases instead: altertable update --source github'
+        'Try GitHub releases instead: ALTERTABLE_UPDATE_SOURCE=github altertable update'
       );
       expect((error as { details?: string }).details).toContain(
         'If you are running from a source checkout, update it with git pull.'
@@ -354,9 +344,9 @@ describe('release discovery', () => {
   });
 
   test('explains missing GitHub release metadata', async () => {
+    process.env.ALTERTABLE_UPDATE_SOURCE = 'github';
     try {
       await fetchLatestRelease({
-        source: 'github',
         fetchImpl: (async () =>
           new Response('missing', { status: 404 })) as unknown as typeof fetch,
       });
@@ -372,24 +362,31 @@ describe('release discovery', () => {
     }
   });
 
-  test('checkForUpdate writes cached state', async () => {
+  test('rejects metadata whose version is not a semantic version', async () => {
+    expect(
+      fetchLatestRelease({ fetchImpl: jsonFetch({ version: 'latest' }) })
+    ).rejects.toThrow('npm package metadata did not include a valid version.');
+  });
+
+  test('compares the latest release with the running version', async () => {
     const result = await checkForUpdate({
-      source: 'npm',
       fetchImpl: jsonFetch({ version: UPDATE_TEST_VERSION }),
     });
 
-    expect(result.update_available).toBe(true);
-    expect(readUpdateState().latest_version).toBe(UPDATE_TEST_VERSION);
+    expect(result).toMatchObject({
+      current_version: VERSION,
+      latest_version: UPDATE_TEST_VERSION,
+      update_available: true,
+      source: 'npm',
+    });
   });
 });
 
 describe('binary self-update', () => {
-  test('detects supported release platforms', () => {
-    expect(detectReleasePlatform('darwin', 'arm64')).toBe('darwin-arm64');
-    expect(detectReleasePlatform('darwin', 'x64')).toBe('darwin-x64');
-    expect(detectReleasePlatform('linux', 'arm64')).toBe('linux-arm64');
-    expect(detectReleasePlatform('linux', 'x64')).toBe('linux-x64');
-    expect(() => detectReleasePlatform('win32', 'x64')).toThrow(
+  test('maps supported platforms to release assets', () => {
+    expect(releaseAssetName('linux-x64')).toBe(LINUX_X64_ASSET);
+    expect(releaseAssetName('darwin-arm64')).toBe('altertable-darwin-arm64');
+    expect(() => releaseAssetName('win32-x64')).toThrow(
       'Unsupported self-update platform'
     );
   });
@@ -488,9 +485,7 @@ describe('binary self-update', () => {
         executablePath:
           '/usr/local/lib/node_modules/@altertable/cli/dist/cli.js',
       })
-    ).toBe(
-      `npm install -g ${UpdaterConfig.packageName}@${UPDATE_TEST_VERSION}`
-    );
+    ).toBe(`npm install -g @altertable/cli@${UPDATE_TEST_VERSION}`);
     expect(
       recommendedInstallCommand(UPDATE_TEST_VERSION, {
         kind: 'source',
@@ -505,20 +500,6 @@ describe('binary self-update', () => {
     ).toBe('altertable update');
   });
 
-  test('parses and verifies SHA-256 checksums', () => {
-    const filePath = join(testHome, 'asset');
-    writeFileSync(filePath, 'release-binary');
-    const hash = sha256('release-binary');
-
-    expect(
-      parseChecksums(`${hash}  altertable-linux-x64\n`).get(
-        'altertable-linux-x64'
-      )
-    ).toBe(hash);
-    expect(verifySha256(filePath, hash)).toBe(true);
-    expect(verifySha256(filePath, '0'.repeat(64))).toBe(false);
-  });
-
   test('reads GitHub binary release assets', async () => {
     const requestedUrls: string[] = [];
     const fetchImpl = (async (url: string | URL | Request) => {
@@ -528,8 +509,7 @@ describe('binary self-update', () => {
       });
     }) as typeof fetch;
 
-    const release = await fetchGitHubBinaryRelease({
-      version: UPDATE_TEST_VERSION,
+    const release = await fetchGitHubBinaryRelease(UPDATE_TEST_VERSION, {
       platform: 'linux-x64',
       fetchImpl,
     });
@@ -548,12 +528,12 @@ describe('binary self-update', () => {
     writeFileSync(targetPath, '#!/bin/sh\necho 1.0.0\n', { mode: 0o755 });
 
     const verifiedPaths: string[] = [];
-    const result = await installGitHubBinaryRelease(UPDATE_TEST_VERSION, {
+    const result = await installCliUpdate(UPDATE_TEST_VERSION, {
       async onVerified(command) {
         expect(await readFile(command, 'utf8')).toBe(newBinary);
         verifiedPaths.push(command);
       },
-      targetPath,
+      installation: { kind: 'native-binary', executablePath: targetPath },
       platform: 'linux-x64',
       fetchImpl: githubBinaryFetch({ binary: newBinary, checksum: hash }),
     });
@@ -569,8 +549,8 @@ describe('binary self-update', () => {
     const newBinary = `#!/bin/sh\necho ${UPDATE_TEST_VERSION}\n`;
     writeFileSync(targetPath, '#!/bin/sh\necho 1.0.0\n', { mode: 0o755 });
 
-    const result = await installGitHubBinaryRelease(UPDATE_TEST_VERSION, {
-      targetPath,
+    const result = await installCliUpdate(UPDATE_TEST_VERSION, {
+      installation: { kind: 'native-binary', executablePath: targetPath },
       platform: 'linux-x64',
       timeoutMs: 20,
       downloadTimeoutMs: 5_000,
@@ -591,8 +571,8 @@ describe('binary self-update', () => {
     writeFileSync(targetPath, originalBinary, { mode: 0o755 });
 
     try {
-      await installGitHubBinaryRelease(UPDATE_TEST_VERSION, {
-        targetPath,
+      await installCliUpdate(UPDATE_TEST_VERSION, {
+        installation: { kind: 'native-binary', executablePath: targetPath },
         platform: 'linux-x64',
         downloadTimeoutMs: 20,
         fetchImpl: githubBinaryFetch({
@@ -617,8 +597,8 @@ describe('binary self-update', () => {
     writeFileSync(targetPath, '#!/bin/sh\necho 1.0.0\n', { mode: 0o755 });
 
     try {
-      await installGitHubBinaryRelease(UPDATE_TEST_VERSION, {
-        targetPath,
+      await installCliUpdate(UPDATE_TEST_VERSION, {
+        installation: { kind: 'native-binary', executablePath: targetPath },
         platform: 'linux-x64',
         fetchImpl: githubBinaryFetch({
           binary: 'unused',
@@ -641,8 +621,8 @@ describe('binary self-update', () => {
     writeFileSync(targetPath, originalBinary, { mode: 0o755 });
 
     try {
-      await installGitHubBinaryRelease(UPDATE_TEST_VERSION, {
-        targetPath,
+      await installCliUpdate(UPDATE_TEST_VERSION, {
+        installation: { kind: 'native-binary', executablePath: targetPath },
         platform: 'linux-x64',
         fetchImpl: githubBinaryFetch({
           binary: `#!/bin/sh\necho ${UPDATE_TEST_VERSION}\n`,
@@ -666,8 +646,8 @@ describe('binary self-update', () => {
     writeFileSync(targetPath, originalBinary, { mode: 0o755 });
 
     try {
-      await installGitHubBinaryRelease(UPDATE_TEST_VERSION, {
-        targetPath,
+      await installCliUpdate(UPDATE_TEST_VERSION, {
+        installation: { kind: 'native-binary', executablePath: targetPath },
         platform: 'linux-x64',
         fetchImpl: githubBinaryFetch({
           binary: unexpectedBinary,
@@ -708,7 +688,6 @@ describe('binary self-update', () => {
         installation: {
           kind: 'source',
           executablePath: '/repo/cli/src/cli.ts',
-          reason: 'test',
         },
         spawnImpl: ((command: string, args: string[]) => {
           commands.push([command, ...args].join(' '));
@@ -743,9 +722,7 @@ describe('binary self-update', () => {
         }) as unknown as typeof import('node:child_process').spawnSync,
       });
 
-      expect(commands[0]).toContain(
-        `${UpdaterConfig.packageName}@${UPDATE_TEST_VERSION}`
-      );
+      expect(commands[0]).toContain(`@altertable/cli@${UPDATE_TEST_VERSION}`);
       expect(commands[1]).toBe([manager, ...binArgs].join(' '));
       expect(commands[2]).toBe(`${installedCli} --version`);
       expect(commands).not.toContain('altertable --version');
@@ -769,71 +746,43 @@ describe('automatic update checks', () => {
     }
   });
 
-  test('requires human stderr and skips JSON output', () => {
-    expect(
-      shouldRunAutomaticUpdateCheck({
-        context: { debug: false, json: false, agent: false },
-        commandName: 'context',
-        state: {},
-        stderrIsTTY: true,
-      })
-    ).toBe(true);
-
-    expect(
-      shouldRunAutomaticUpdateCheck({
-        context: { debug: false, json: true, agent: false },
-        commandName: 'context',
-        state: {},
-        stderrIsTTY: true,
-      })
-    ).toBe(false);
-
-    expect(
-      shouldRunAutomaticUpdateCheck({
-        context: { debug: false, json: false, agent: false },
-        commandName: 'context',
-        state: {},
-        stderrIsTTY: false,
-      })
-    ).toBe(false);
+  test.each([
+    ['JSON output', { context: { ...HUMAN_CONTEXT, json: true } }],
+    ['agent mode', { context: { ...HUMAN_CONTEXT, agent: true } }],
+    ['debug output', { context: { ...HUMAN_CONTEXT, debug: true } }],
+    ['redirected stderr', { stderrIsTTY: false }],
+    ['an unknown command', { commandName: undefined }],
+    ['completion', { commandName: 'completion' }],
+    ['doctor', { commandName: 'doctor' }],
+    ['update', { commandName: 'update' }],
+    ['upgrade', { commandName: 'upgrade' }],
+  ])('neither checks nor prints with %s', async (_name, options) => {
+    expect(await showNotice(options)).toEqual({ stderr: '', fetches: 0 });
   });
 
-  test('honors interval policy and environment opt-out', () => {
-    kvSet(configFile(), UpdaterConfig.configKeys.checkInterval, 'never');
-    expect(getUpdateCheckInterval()).toBe('never');
-    expect(
-      shouldRunAutomaticUpdateCheck({
-        context: { debug: false, json: false, agent: false },
-        commandName: 'context',
-        state: {},
-        stderrIsTTY: true,
-      })
-    ).toBe(false);
+  test('honors the interval setting and environment opt-outs', async () => {
+    kvSet(configFile(), 'update_check_interval', 'never');
+    expect(await showNotice()).toEqual({ stderr: '', fetches: 0 });
 
-    kvSet(configFile(), UpdaterConfig.configKeys.checkInterval, 'daily');
+    kvSet(configFile(), 'update_check_interval', 'daily');
     process.env.ALTERTABLE_NO_UPDATE_CHECK = '1';
-    expect(
-      shouldRunAutomaticUpdateCheck({
-        context: { debug: false, json: false, agent: false },
-        commandName: 'context',
-        state: {},
-        stderrIsTTY: true,
-      })
-    ).toBe(false);
+    expect(await showNotice()).toEqual({ stderr: '', fetches: 0 });
+
+    delete process.env.ALTERTABLE_NO_UPDATE_CHECK;
+    process.env.ALTERTABLE_UPDATE_CHECK = 'never';
+    expect(await showNotice()).toEqual({ stderr: '', fetches: 0 });
   });
 
-  test('skips commands configured for automatic update checks', () => {
-    expect(UpdaterConfig.automaticCheckSkipCommands).toContain('doctor');
-    for (const commandName of UpdaterConfig.automaticCheckSkipCommands) {
-      expect(
-        shouldRunAutomaticUpdateCheck({
-          context: { debug: false, json: false, agent: false },
-          commandName,
-          state: {},
-          stderrIsTTY: true,
-        })
-      ).toBe(false);
-    }
+  test('checks again only once the configured interval has passed', async () => {
+    const inTwoDays = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+    expect((await showNotice()).fetches).toBe(1);
+    expect((await showNotice()).fetches).toBe(0);
+
+    kvSet(configFile(), 'update_check_interval', 'weekly');
+    expect((await showNotice({ now: inTwoDays })).fetches).toBe(0);
+
+    kvSet(configFile(), 'update_check_interval', 'daily');
+    expect((await showNotice({ now: inTwoDays })).fetches).toBe(1);
   });
 
   test('detects package manager from environment', () => {
@@ -850,15 +799,11 @@ describe('automatic update checks', () => {
   });
 
   test('does not reject when failure state persistence is unavailable', async () => {
-    mkdirSync(join(testHome, UpdaterConfig.stateFileName));
+    mkdirSync(join(testHome, 'update-state.json'));
 
-    await maybeShowUpdateNotice({
-      context: { debug: false, json: false, agent: false },
-      commandName: 'context',
-      stderrIsTTY: true,
-      fetchImpl: (async () => {
-        throw new Error('network unavailable');
-      }) as unknown as typeof fetch,
+    expect(await showNotice({ fetchImpl: failingFetch })).toEqual({
+      stderr: '',
+      fetches: 0,
     });
   });
 
@@ -867,112 +812,59 @@ describe('automatic update checks', () => {
     writeFileSync(invalidConfigHome, '');
     process.env.ALTERTABLE_CONFIG_HOME = invalidConfigHome;
 
-    await maybeShowUpdateNotice({
-      context: { debug: false, json: false, agent: false },
-      commandName: 'context',
-      stderrIsTTY: true,
-      fetchImpl: jsonFetch({ version: UPDATE_TEST_VERSION }),
-    });
+    expect((await showNotice()).stderr).toBe('');
   });
 
-  test('writes automatic notices to metadata output', async () => {
-    const stderr: string[] = [];
-    const runtime = createCliRuntime({
-      debug: false,
-      json: false,
-      agent: false,
-    });
-    runtime.output.writeMetadata = lines => {
-      stderr.push(...lines);
-    };
-
-    await runWithCliRuntime(runtime, async () => {
-      await maybeShowUpdateNotice({
-        context: { debug: false, json: false, agent: false },
-        commandName: 'context',
-        stderrIsTTY: true,
-        fetchImpl: jsonFetch({ version: UPDATE_TEST_VERSION }),
-      });
-    });
-
-    expect(stderr.join('\n')).toContain(
-      `Update available: Altertable CLI ${UPDATE_TEST_VERSION}`
-    );
-    expect(stderr.join('\n')).toContain('altertable update');
+  test('announces a newer release and repeats it from the cache', async () => {
+    for (const fetches of [1, 0]) {
+      const notice = await showNotice();
+      expect(notice.fetches).toBe(fetches);
+      expect(notice.stderr).toContain(
+        `Update available: Altertable CLI ${UPDATE_TEST_VERSION}`
+      );
+      expect(notice.stderr).toContain('altertable update');
+    }
   });
 
-  test('writes cached update notices without refreshing release metadata', async () => {
-    await checkForUpdate({
-      fetchImpl: jsonFetch({ version: UPDATE_TEST_VERSION }),
-    });
-    const stderr: string[] = [];
-    let fetchCalls = 0;
+  test('falls back to the cached release when a refresh fails', async () => {
+    await showNotice();
 
-    await maybeShowUpdateNotice({
-      context: { debug: false, json: false, agent: false },
-      commandName: 'help',
-      stderrIsTTY: true,
-      fetchImpl: (async () => {
-        fetchCalls += 1;
-        throw new Error('cached notices should not fetch');
-      }) as unknown as typeof fetch,
-      sink: {
-        json: false,
-        writeStderr() {},
-        writeJson() {},
-        writeRaw() {},
-        writeBytes() {},
-        writeHuman() {},
-        writeMetadata(lines) {
-          stderr.push(...lines);
-        },
-      },
+    const { stderr } = await showNotice({
+      now: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000),
+      fetchImpl: failingFetch,
     });
 
-    expect(fetchCalls).toBe(0);
-    expect(stderr.join('\n')).toContain(
+    expect(stderr).toContain(
       `Update available: Altertable CLI ${UPDATE_TEST_VERSION}`
-    );
-  });
-
-  test('falls back to a cached notice when a scheduled refresh fails', async () => {
-    await checkForUpdate({
-      fetchImpl: jsonFetch({ version: UPDATE_TEST_VERSION }),
-    });
-    const state = readUpdateState();
-    const stderr: string[] = [];
-
-    await maybeShowUpdateNotice({
-      context: { debug: false, json: false, agent: false },
-      commandName: 'context',
-      stderrIsTTY: true,
-      now: new Date(
-        Date.parse(state.last_checked_at ?? '') + 24 * 60 * 60 * 1000
-      ),
-      fetchImpl: (async () => {
-        throw new Error('network unavailable');
-      }) as unknown as typeof fetch,
-      sink: {
-        json: false,
-        writeStderr() {},
-        writeJson() {},
-        writeRaw() {},
-        writeBytes() {},
-        writeHuman() {},
-        writeMetadata(lines) {
-          stderr.push(...lines);
-        },
-      },
-    });
-
-    expect(stderr.join('\n')).toContain(
-      `Update available: Altertable CLI ${UPDATE_TEST_VERSION}`
-    );
-    expect(readUpdateState().last_error).toBe(
-      'Unable to check for CLI updates.'
     );
   });
 });
+
+const failingFetch = (async () => {
+  throw new Error('network unavailable');
+}) as unknown as typeof fetch;
+
+async function showNotice(
+  options: Partial<Parameters<typeof maybeShowUpdateNotice>[0]> = {}
+): Promise<{ stderr: string; fetches: number }> {
+  const stderr: string[] = [];
+  let fetches = 0;
+  const runtime = createCliRuntime(HUMAN_CONTEXT);
+  runtime.output.writeMetadata = lines => stderr.push(...lines);
+  await runWithCliRuntime(runtime, () =>
+    maybeShowUpdateNotice({
+      context: HUMAN_CONTEXT,
+      commandName: 'query',
+      stderrIsTTY: true,
+      fetchImpl: (async () => {
+        fetches += 1;
+        return new Response(JSON.stringify({ version: UPDATE_TEST_VERSION }));
+      }) as unknown as typeof fetch,
+      ...options,
+    })
+  );
+  return { stderr: stderr.join('\n'), fetches };
+}
 
 describe('update command', () => {
   test('checks an explicit target version without network', async () => {
@@ -985,7 +877,7 @@ describe('update command', () => {
     expect(output.stdout[0]).toBe(
       [
         `A new version of Altertable CLI is available: v${UPDATE_TEST_VERSION} (current v${VERSION})`,
-        `Run ${UpdaterConfig.commands.selfUpdate} to install it.`,
+        `Run altertable update to install it.`,
       ].join('\n')
     );
     expect(output.stdout[0]).not.toContain('Install:');

@@ -42,8 +42,7 @@ import {
   SUPPORTED_BUN_RUNTIME_RANGE,
   writeReleaseMetadata,
 } from '@/../scripts/release.ts';
-import { UpdaterConfig } from '@/lib/updater-config.ts';
-import { releaseAssetName } from '@/lib/updater.ts';
+import { releaseAssetName } from '@/lib/update/releases.ts';
 import { VERSION } from '@/version.ts';
 
 const temporaryDirectories: string[] = [];
@@ -123,9 +122,6 @@ describe('release target manifest', () => {
     expect(
       RELEASE_TARGETS.find(target => target.platform === 'linux-x64')?.bunTarget
     ).toBe('bun-linux-x64-baseline');
-    expect(Object.keys(UpdaterConfig.releasePlatforms).sort()).toEqual(
-      RELEASE_TARGETS.map(target => target.platform).sort()
-    );
     for (const target of RELEASE_TARGETS) {
       expect(releaseAssetName(target.platform)).toBe(target.asset);
     }

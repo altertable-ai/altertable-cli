@@ -81,6 +81,7 @@ Output, warning, and error rules live in [`cli-output`](../.agents/skills/cli-ou
 | `commands/profile/`                     | Profile subcommands, `profile configure`, `profile show`         |
 | `lib/query-output.ts`                   | Shared query output formats and sink dispatch                    |
 | `lib/http.ts`                           | Shared HTTP transport, logging, mock file support                |
+| `lib/update/`                           | Release lookup, self-update, and the update notice               |
 | `lib/management/`                       | Shared management identity, catalogs, and presentation           |
 | `commands/catalogs/lib/requests.ts`     | Declarative catalog create request builder                       |
 | `ui/prompts.ts`                         | Shared interactive prompt adapter and types                      |

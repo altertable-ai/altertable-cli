@@ -42,7 +42,7 @@ function readConfigFileIfPresent(filePath: string): string | undefined {
   }
 }
 
-function writeConfigFileAtomically(
+export function writeConfigFileAtomically(
   filePath: string,
   content: string,
   action: string
