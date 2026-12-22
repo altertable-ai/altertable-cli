@@ -425,7 +425,7 @@ Human output is the default and respects `--layout auto|table|line`, `--columns`
 }
 ```
 
-The types are `chart`, `pie`, `beeswarm`, `scatter`, `breakdown`, `heatmap`, `funnel-flow`, `funnel`, `retention`, `journey`, and `ranked-list`. The [`@altertable/data-app-visualization`](https://www.npmjs.com/package/@altertable/data-app-visualization) package documents them and ships a JSON Schema for each.
+The types are `chart`, `pie`, `beeswarm`, `scatter`, `breakdown`, `heatmap`, `funnel-flow`, `funnel`, `retention`, `journey`, `ranked-list`, and `table`. The [`@altertable/data-app-visualization`](https://www.npmjs.com/package/@altertable/data-app-visualization) package documents them and ships a JSON Schema for each.
 
 - `--title` adds a title above the chart.
 - `--output` is required, and replaces an existing file.

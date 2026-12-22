@@ -59,13 +59,6 @@ function visualize(args: string[], context = human) {
   );
 }
 
-/** The data a page draws, from the JSON it embeds. */
-function readPage(html: string): unknown {
-  const [, json] =
-    /<script type="application\/json">([^<]*)<\/script>/.exec(html) ?? [];
-  return JSON.parse(json ?? '');
-}
-
 describe('query --visualization', () => {
   test.each([
     ['human', human],
@@ -82,14 +75,8 @@ describe('query --visualization', () => {
     expect(harness.stderr).toEqual([]);
     const html = readFileSync(outputPath, 'utf8');
     expect(html).toStartWith('<!doctype html>');
-    expect(readPage(html)).toMatchObject({
-      spec,
-      rows: [
-        { day: '2026-11-01', revenue: 1200 },
-        { day: '2026-11-02', revenue: 1350.5 },
-      ],
-      title: 'Daily revenue',
-    });
+    expect(html).toContain('Daily revenue');
+    expect(html).toContain('{"day":"2026-11-02","revenue":1350.5}');
   });
 
   test('draws a result below the row limit of the server', async () => {

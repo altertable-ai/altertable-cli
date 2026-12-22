@@ -44,7 +44,7 @@ export async function renderVisualization(
   }
 
   const columns = queryColumns(result);
-  // Loaded on use: the page template it holds is about 650 KB.
+  // Loaded on use: the page template it holds is about 700 KB.
   const { renderVisualizationHtml } =
     await import('@altertable/data-app-visualization/html');
   try {
