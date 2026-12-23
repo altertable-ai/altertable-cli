@@ -933,6 +933,7 @@ altertable query list|show|top|cancel
 | `--format <CSV\|JSONL\|PARQUET\|MARKDOWN>` | Result format: csv, jsonl, and parquet stream from the API; markdown is rendered by the CLI. Use global --json for structured JSON Values: csv, jsonl, parquet, markdown. |
 | `--visualization <VISUALIZATION>` | JSON visualization spec file; draws the result as a chart in one self-contained HTML page; requires --output |
 | `--title <TITLE>` | Title above the chart; requires --visualization |
+| `--theme <LIGHT\|DARK>` | Color theme of the chart page; requires --visualization Values: light, dark. Default: "light". |
 | `--layout <AUTO\|TABLE\|LINE>` | Human layout: auto, table, or line Values: auto, table, line. |
 | `--columns <COLUMNS>` | Comma-separated columns to show |
 | `--max-width <MAX-WIDTH>` | Maximum display width for table columns Default: "32". |

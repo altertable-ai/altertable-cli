@@ -24,6 +24,12 @@ export const queryRunArgs = defineArguments({
     type: 'string',
     description: 'Title above the chart; requires --visualization',
   },
+  theme: {
+    type: 'enum',
+    description: 'Color theme of the chart page; requires --visualization',
+    options: ['light', 'dark'],
+    default: 'light',
+  },
   ...queryDisplayArgs,
   'compute-size': {
     type: 'string',

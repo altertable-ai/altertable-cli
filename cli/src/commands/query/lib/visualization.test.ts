@@ -79,6 +79,19 @@ describe('query --visualization', () => {
     expect(html).toContain('{"day":"2026-11-02","revenue":1350.5}');
   });
 
+  test.each([
+    ['light by default', [], 'light'],
+    ['light with --theme=light', ['--theme=light'], 'light'],
+    ['dark with --theme=dark', ['--theme=dark'], 'dark'],
+    ['dark with --theme dark', ['--theme', 'dark'], 'dark'],
+  ])('draws the page %s', async (_name, args, theme) => {
+    mockResult(rows);
+
+    await visualize([...args, '--output', outputPath]);
+
+    expect(readFileSync(outputPath, 'utf8')).toContain(`"theme":"${theme}"`);
+  });
+
   test('draws a result below the row limit of the server', async () => {
     mockResult(rows, { rows_limit: 3 });
 
@@ -180,10 +193,19 @@ describe('query --visualization', () => {
       );
     });
 
-    test('rejects --title without --visualization', async () => {
+    test.each([
+      ['--title', 'Revenue'],
+      ['--theme', 'light'],
+    ])('rejects %s without --visualization', async (flag, value) => {
       expect(
-        runCommandWithTestRuntime(['query', 'SELECT 1', '--title', 'Revenue'])
-      ).rejects.toThrow('--title requires --visualization.');
+        runCommandWithTestRuntime(['query', 'SELECT 1', flag, value])
+      ).rejects.toThrow(`${flag} requires --visualization.`);
+    });
+
+    test('rejects an unknown theme', async () => {
+      expect(
+        visualize(['--theme=auto', '--output', outputPath])
+      ).rejects.toThrow('--theme must be one of: light, dark.');
     });
 
     test('rejects an empty --visualization path', async () => {

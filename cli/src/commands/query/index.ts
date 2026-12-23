@@ -67,8 +67,12 @@ export const queryCommand = defineCommand({
     ) {
       throw new CliError('--visualization requires a file path.');
     }
-    if (explicitOptions.has('title') && visualizationPath === undefined) {
-      throw new CliError('--title requires --visualization.');
+    if (visualizationPath === undefined) {
+      for (const flag of ['title', 'theme']) {
+        if (explicitOptions.has(flag)) {
+          throw new CliError(`--${flag} requires --visualization.`);
+        }
+      }
     }
     const sessionId = nonEmptyString(args['session-id']);
     const input: LakehouseQueryInput = {
@@ -103,7 +107,10 @@ export const queryCommand = defineCommand({
       }
       const spec = await readVisualizationSpec(visualizationPath);
       const result = await executeLakehouseQuery(input, execution, !sink.json);
-      const html = await renderVisualization(result, spec, args.title);
+      const html = await renderVisualization(result, spec, {
+        title: args.title,
+        theme: args.theme,
+      });
       await Bun.write(outputPath, html);
       return;
     }
