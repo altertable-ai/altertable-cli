@@ -1,5 +1,4 @@
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
 import { chmodSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
@@ -118,7 +117,7 @@ async function installGitHubBinaryRelease(
   // Beside the target, so the final rename replaces it atomically.
   const downloadPath = join(
     dirname(targetPath),
-    `.altertable-download-${randomBytes(8).toString('hex')}`
+    `.altertable-download-${crypto.randomUUID()}`
   );
   try {
     writeExecutable(downloadPath, binary);
@@ -167,7 +166,9 @@ async function downloadVerifiedBinary(
     release.assetName,
     { timeoutMs: downloadTimeoutMs, fetchImpl }
   );
-  if (createHash('sha256').update(binary).digest('hex') !== expectedHash) {
+  if (
+    new Bun.CryptoHasher('sha256').update(binary).digest('hex') !== expectedHash
+  ) {
     throw new CliError(
       `Checksum verification failed for ${release.assetName}.`
     );

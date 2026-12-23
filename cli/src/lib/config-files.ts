@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import {
   mkdirSync,
   readFileSync,
@@ -14,10 +13,7 @@ import { configDir } from '@/lib/user-directories.ts';
 export { configDir } from '@/lib/user-directories.ts';
 
 function tempSiblingPath(filePath: string): string {
-  return join(
-    dirname(filePath),
-    `.altertable-kv-${randomBytes(8).toString('hex')}`
-  );
+  return join(dirname(filePath), `.altertable-kv-${crypto.randomUUID()}`);
 }
 
 function configFileError(

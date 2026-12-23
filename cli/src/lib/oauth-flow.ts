@@ -1,5 +1,4 @@
 import { spawn } from 'node:child_process';
-import { createServer } from 'node:http';
 
 import * as oauth from 'oauth4webapi';
 
@@ -216,63 +215,53 @@ export type LoopbackServer = {
   close: () => void;
 };
 
-export function startLoopbackServer(
+export async function startLoopbackServer(
   expectedState: string
 ): Promise<LoopbackServer> {
-  return new Promise((resolveServer, rejectServer) => {
-    let resolveCode: (code: string) => void = () => {};
-    let rejectCode: (error: Error) => void = () => {};
-    const codePromise = new Promise<string>((res, rej) => {
-      resolveCode = res;
-      rejectCode = rej;
-    });
-
-    const server = createServer((req, res) => {
-      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
-      if (url.pathname !== '/callback') {
-        res.writeHead(404);
-        res.end();
-        return;
+  const callback = Promise.withResolvers<string>();
+  // Not node:http: the bundle would load it at startup for every command.
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: redirectPort(),
+    fetch(request) {
+      if (new URL(request.url).pathname !== '/callback') {
+        return new Response(null, { status: 404 });
       }
-      const outcome = parseCallback(req.url ?? '', expectedState);
+      const outcome = parseCallback(request.url, expectedState);
+      if (outcome.ok) {
+        callback.resolve(outcome.code);
+      } else {
+        callback.reject(new ConfigurationError(outcome.message));
+      }
       // Plain text: the message can echo provider-supplied error_description, so
       // never serve it as HTML (would reflect untrusted input into the page).
-      res.writeHead(outcome.ok ? 200 : 400, {
-        'Content-Type': 'text/plain; charset=utf-8',
-      });
-      res.end(
+      return new Response(
         outcome.ok
           ? 'Signed in. You can close this tab and return to the terminal.'
-          : outcome.message
+          : outcome.message,
+        {
+          status: outcome.ok ? 200 : 400,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        }
       );
-      if (outcome.ok) {
-        resolveCode(outcome.code);
-      } else {
-        rejectCode(new ConfigurationError(outcome.message));
-      }
-    });
-
-    server.on('error', rejectServer);
-    server.listen(redirectPort(), '127.0.0.1', () => {
-      const address = server.address();
-      const port = typeof address === 'object' && address ? address.port : 0;
-      const timer = setTimeout(() => {
-        rejectCode(
-          new ConfigurationError(
-            'Timed out waiting for browser sign-in (3 minutes).'
-          )
-        );
-      }, LOGIN_TIMEOUT_MS);
-      resolveServer({
-        redirectUri: `http://127.0.0.1:${port}/callback`,
-        waitForCode: () => codePromise.finally(() => clearTimeout(timer)),
-        close: () => {
-          clearTimeout(timer);
-          server.close();
-        },
-      });
-    });
+    },
   });
+  const timer = setTimeout(() => {
+    callback.reject(
+      new ConfigurationError(
+        'Timed out waiting for browser sign-in (3 minutes).'
+      )
+    );
+  }, LOGIN_TIMEOUT_MS);
+  return {
+    redirectUri: `http://127.0.0.1:${server.port}/callback`,
+    waitForCode: () => callback.promise.finally(() => clearTimeout(timer)),
+    close: () => {
+      clearTimeout(timer);
+      // Lets the response in flight finish.
+      void server.stop();
+    },
+  };
 }
 
 export function openBrowser(url: string): void {

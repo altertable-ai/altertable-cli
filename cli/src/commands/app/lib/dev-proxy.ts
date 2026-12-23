@@ -1,5 +1,3 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto';
-
 import { ConfigurationError, HttpError } from '@/lib/errors.ts';
 import type { ExecutionContext } from '@/lib/execution-context.ts';
 import { sendHttpStream } from '@/lib/http-request.ts';
@@ -9,7 +7,9 @@ export function startAppDevProxy(
   execution: ExecutionContext,
   send: typeof sendHttpStream = sendHttpStream
 ) {
-  const token = randomBytes(32).toString('hex');
+  const token = Buffer.from(
+    crypto.getRandomValues(new Uint8Array(32))
+  ).toString('hex');
   const tokenBytes = Buffer.from(token);
   const server = Bun.serve({
     hostname: '127.0.0.1',
@@ -21,7 +21,7 @@ export function startAppDevProxy(
       );
       const valid =
         supplied.length === tokenBytes.length &&
-        timingSafeEqual(supplied, tokenBytes);
+        crypto.timingSafeEqual(supplied, tokenBytes);
       if (!valid) return new Response('Unauthorized', { status: 401 });
       if (
         request.method !== 'POST' ||

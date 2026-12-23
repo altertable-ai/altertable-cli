@@ -1,5 +1,4 @@
 import type { SpawnSyncOptions } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
@@ -39,7 +38,7 @@ export function fileCredentialRevision(
       }
     },
     advance() {
-      const token = randomUUID();
+      const token = crypto.randomUUID();
       mkdirSync(dirname(markerPath()), { recursive: true });
       writeFileSync(markerPath(), token);
       return token;

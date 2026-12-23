@@ -202,8 +202,15 @@ function getGraphemeDisplayWidth(grapheme: string): number {
   return width;
 }
 
+/**
+ * ASCII, Latin letters, general punctuation such as `…`, and box drawing: each
+ * code unit is one grapheme, one cell wide, so no segmentation is needed.
+ */
+const SINGLE_CELL_TEXT =
+  /^[\x20-\x7e\u00a0-\u02ff\u2010-\u2027\u2500-\u257f]*$/;
+
 function getPlainTextDisplayWidth(text: string): number {
-  if (/^[\x20-\x7e]*$/.test(text)) return text.length;
+  if (SINGLE_CELL_TEXT.test(text)) return text.length;
   let width = 0;
   for (const { segment } of graphemeSegmenter.segment(text)) {
     width += getGraphemeDisplayWidth(segment);
@@ -216,7 +223,11 @@ export function getTerminalWidth(): number {
 }
 
 export function getVisibleTextWidth(text: string): number {
-  return getPlainTextDisplayWidth(text.replace(TERMINAL_CONTROL_PATTERN, ''));
+  return getPlainTextDisplayWidth(
+    text.includes(ANSI_ESCAPE_CHARACTER)
+      ? text.replace(TERMINAL_CONTROL_PATTERN, '')
+      : text
+  );
 }
 
 export type TerminalTextAlignment = 'left' | 'right' | 'center';
@@ -286,6 +297,7 @@ export function truncateTerminalTextMiddle(
 }
 
 function takeStart(text: string, maxWidth: number): string {
+  if (SINGLE_CELL_TEXT.test(text)) return text.slice(0, maxWidth);
   let width = 0;
   for (const { segment, index } of graphemeSegmenter.segment(text)) {
     width += getGraphemeDisplayWidth(segment);
@@ -313,7 +325,12 @@ function applyTerminalStyle(style: TerminalStyle, text: string): string {
   return `\u001b[${open}m${text}\u001b[${close}m`;
 }
 
+const UNSAFE_TERMINAL_TEXT =
+  // oxlint-disable-next-line no-control-regex
+  /[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/;
+
 function sanitizeTerminalText(text: string): string {
+  if (!UNSAFE_TERMINAL_TEXT.test(text)) return text;
   let safe = '';
   for (const character of text) {
     const codePoint = character.codePointAt(0) ?? 0;

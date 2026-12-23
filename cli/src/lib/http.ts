@@ -408,10 +408,13 @@ async function executeLiveRequest(options: HttpSendOptions): Promise<string> {
   ];
   const response = await openResponse(options, headers, signal, budget, trace);
   const body = await readResponseText(response, options, signal, budget);
-  logHttpDebug([
-    `< HTTP/${response.status}`,
-    ...(body ? [redactBody(body, 2)] : []),
-  ]);
+  // Redacting parses and reprints the whole body, so only debug mode pays for it.
+  if (getCliContext().debug) {
+    logHttpDebug([
+      `< HTTP/${response.status}`,
+      ...(body ? [redactBody(body, 2)] : []),
+    ]);
+  }
 
   if (response.ok) return body;
   throw httpError(

@@ -1,5 +1,4 @@
 import { spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
 import type { Stats } from 'node:fs';
 import {
   lstat,
@@ -212,7 +211,7 @@ async function replaceCompletion(
   replacement: string,
   mode: number
 ): Promise<void> {
-  const temporary = `${path}.${randomUUID()}.tmp`;
+  const temporary = `${path}.${crypto.randomUUID()}.tmp`;
   try {
     await writeFile(temporary, replacement, { flag: 'wx', mode: mode & 0o777 });
     // The user may have edited or removed the script while generation ran.

@@ -152,38 +152,53 @@ function renderQueryBody(
   columns: readonly QueryColumn[],
   { layout, maxColumnWidth, terminalWidth }: QueryDisplayOptions
 ): string {
-  if (layout !== 'line') {
-    const table = renderQueryTable(rows, columns, maxColumnWidth);
-    if (layout === 'table' || table.width <= terminalWidth) return table.text;
-  }
-  return renderQueryRecords(rows, columns);
+  const table =
+    layout === 'line'
+      ? undefined
+      : renderQueryTable(
+          rows,
+          columns,
+          maxColumnWidth,
+          layout === 'table' ? Infinity : terminalWidth
+        );
+  return table ?? renderQueryRecords(rows, columns);
 }
 
+/** Returns undefined as soon as the table is known to exceed `maxTableWidth`. */
 function renderQueryTable(
   rows: readonly LakehouseRow[],
   columns: readonly QueryColumn[],
-  maxColumnWidth: number
-): { text: string; width: number } {
-  if (rows.length === 0 && columns.length === 0) {
-    return { text: '(no rows)', width: 0 };
-  }
+  maxColumnWidth: number,
+  maxTableWidth: number
+): string | undefined {
+  if (rows.length === 0 && columns.length === 0) return '(no rows)';
   const header = columns.map(({ name }) =>
     truncateTerminalText(
       renderDisplayText([span(name, 'accent')]),
       maxColumnWidth
     )
   );
-  const cells = rows.map(row =>
-    columns.map(column =>
+  const widths = header.map(getVisibleTextWidth);
+  // Each column has a space on both sides and a border on its right.
+  const exceedsWidth = () =>
+    widths.reduce((sum, width) => sum + width + 3, 1) > maxTableWidth;
+  if (exceedsWidth()) return undefined;
+
+  const cells: string[][] = [];
+  for (const row of rows) {
+    const rowCells = columns.map(column =>
       renderTableCell(queryCellValue(row, column), column.type, maxColumnWidth)
-    )
-  );
-  const widths = columns.map((_column, index) =>
-    [header, ...cells].reduce(
-      (width, line) => Math.max(width, getVisibleTextWidth(line[index] ?? '')),
-      0
-    )
-  );
+    );
+    let grew = false;
+    for (const [index, cell] of rowCells.entries()) {
+      const width = getVisibleTextWidth(cell);
+      if (width <= (widths[index] ?? 0)) continue;
+      widths[index] = width;
+      grew = true;
+    }
+    if (grew && exceedsWidth()) return undefined;
+    cells.push(rowCells);
+  }
   const alignments = columns.map(column => columnAlignment(rows, column));
 
   function rule(left: string, separator: string, right: string): string {
@@ -199,17 +214,13 @@ function renderQueryTable(
     return `${border}${padded.join(border)}${border}`;
   }
 
-  return {
-    text: [
-      rule('┌', '┬', '┐'),
-      line(header),
-      rule('├', '┼', '┤'),
-      ...cells.map(line),
-      rule('└', '┴', '┘'),
-    ].join('\n'),
-    // Each column has a space on both sides and a border on its right.
-    width: widths.reduce((sum, width) => sum + width + 3, 1),
-  };
+  return [
+    rule('┌', '┬', '┐'),
+    line(header),
+    rule('├', '┼', '┤'),
+    ...cells.map(line),
+    rule('└', '┴', '┘'),
+  ].join('\n');
 }
 
 function tableChrome(text: string): string {
@@ -236,9 +247,10 @@ function columnAlignment(
   rows: readonly LakehouseRow[],
   column: QueryColumn
 ): TerminalTextAlignment {
-  const sample = rows
-    .map(row => queryCellValue(row, column))
-    .find(value => value !== null && value !== undefined);
+  const sampleRow = rows.find(
+    row => (queryCellValue(row, column) ?? null) !== null
+  );
+  const sample = sampleRow && queryCellValue(sampleRow, column);
   const dataType =
     sample === undefined
       ? sqlDataType(column.type ?? '')

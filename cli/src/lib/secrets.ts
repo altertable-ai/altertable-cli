@@ -65,6 +65,8 @@ export const {
 
 type SecretProcess = {
   platform: NodeJS.Platform;
+  /** Finds an executable without starting it. */
+  which(command: string): string | null;
   spawnSync(
     command: string,
     args: string[],
@@ -94,13 +96,17 @@ type NativeVault = {
  * available, so reads fall back to it.
  */
 export function createSecretStore(
-  secretProcess: SecretProcess = { platform: process.platform, spawnSync }
+  secretProcess: SecretProcess = {
+    platform: process.platform,
+    which: Bun.which,
+    spawnSync,
+  }
 ): SecretStore {
   const { platform } = secretProcess;
   let fileBackendWarned = false;
   let keychainAvailable: boolean | undefined;
 
-  const macosKeychain = createMacosKeychain(secretProcess);
+  const macosKeychain = reuseRecentReads(createMacosKeychain(secretProcess));
   const windowsVault: NativeVault = {
     name: 'Windows Credential Manager',
     ...createWindowsCredentialStore(
@@ -113,9 +119,7 @@ export function createSecretStore(
 
   function hasKeychain(): boolean {
     keychainAvailable ??=
-      platform === 'darwin' &&
-      secretProcess.spawnSync('security', ['help'], { stdio: 'ignore' })
-        .error === undefined;
+      platform === 'darwin' && secretProcess.which('security') !== null;
     return keychainAvailable;
   }
 
@@ -271,6 +275,47 @@ function requireSafeCredentialsFile(platform: NodeJS.Platform): void {
       `Refusing to read ${filePath}: permissions ${mode.toString(8)} are too open (group/other access). Run: chmod 600 ${filePath}`
     );
   }
+}
+
+const READ_REUSE_MS = 1_000;
+
+/**
+ * Every keychain read starts a process and blocks the event loop, and auth is
+ * resolved per request, so a burst of requests shares one read. The window is
+ * short because other processes can change the keychain unannounced.
+ */
+function reuseRecentReads(vault: NativeVault): NativeVault {
+  const reads = new Map<string, { value: string | null; readAt: number }>();
+
+  function recentRead(account: string) {
+    const read = reads.get(account);
+    return read && performance.now() - read.readAt < READ_REUSE_MS
+      ? read
+      : undefined;
+  }
+
+  return {
+    name: vault.name,
+    get(account) {
+      const recent = recentRead(account);
+      if (recent) return recent.value;
+      const value = vault.get(account);
+      reads.set(account, { value, readAt: performance.now() });
+      return value;
+    },
+    exists(account) {
+      const recent = recentRead(account);
+      return recent ? recent.value !== null : vault.exists(account);
+    },
+    set(account, value) {
+      reads.delete(account);
+      vault.set(account, value);
+    },
+    delete(account) {
+      reads.delete(account);
+      vault.delete(account);
+    },
+  };
 }
 
 // `security` returns errSecItemNotFound (-25300) modulo 256 as its process status.

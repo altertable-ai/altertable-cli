@@ -50,4 +50,22 @@ describe('readTextStreamLines', () => {
 
     expect(await collectLines(stream)).toEqual(['partial-line']);
   });
+
+  test('keeps characters and CRLF pairs split across chunks intact', async () => {
+    const text = 'é🙂\r\n\n' + 'x'.repeat(50) + '\r\nlast\r';
+    const bytes = new TextEncoder().encode(text);
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const byte of bytes) controller.enqueue(Uint8Array.of(byte));
+        controller.close();
+      },
+    });
+
+    expect(await collectLines(stream)).toEqual([
+      'é🙂',
+      '',
+      'x'.repeat(50),
+      'last',
+    ]);
+  });
 });

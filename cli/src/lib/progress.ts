@@ -5,7 +5,7 @@ import { renderDisplayText } from '@/ui/terminal/styles.ts';
 export type ProgressStatus = 'active' | 'success' | 'error';
 
 const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
-const SPINNER_INTERVAL_MS = 80;
+const REDRAW_INTERVAL_MS = 80;
 
 export function shouldShowProgress(): boolean {
   return process.stderr.isTTY && !isJsonOutput();
@@ -43,8 +43,15 @@ export function createUploadProgressReporter(
   totalBytes: number
 ): UploadProgressReporter {
   let lineLength = 0;
+  let lastDrawnAt = -Infinity;
 
+  /** Called for every chunk; redraws no more often than a spinner does. */
   function report(sentBytes: number): void {
+    const now = performance.now();
+    if (sentBytes < totalBytes && now - lastDrawnAt < REDRAW_INTERVAL_MS) {
+      return;
+    }
+    lastDrawnAt = now;
     const line = formatUploadProgress(sentBytes, totalBytes);
     process.stderr.write(`\r${line.padEnd(lineLength)}`);
     lineLength = line.length;
@@ -76,7 +83,7 @@ export function startProgress(
   }
 
   writeFrame();
-  const interval = setInterval(writeFrame, SPINNER_INTERVAL_MS);
+  const interval = setInterval(writeFrame, REDRAW_INTERVAL_MS);
 
   return (finalMessage = '') => {
     clearInterval(interval);

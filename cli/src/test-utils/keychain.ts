@@ -3,6 +3,7 @@ import { createSecretStore, type SecretStore } from '@/lib/secrets.ts';
 type FakeKeychain = {
   store: SecretStore;
   calls: string[][];
+  values: Map<string, string>;
   failingWrites: Set<string>;
   failingReads: Set<string>;
   failingDeletes: Set<string>;
@@ -22,10 +23,9 @@ export function createFakeKeychain(): FakeKeychain {
 
   const store = createSecretStore({
     platform: 'darwin',
+    which: command => `/usr/bin/${command}`,
     spawnSync(_command, args) {
       calls.push([...args]);
-      if (args.includes('help')) return { status: 0, stdout: Buffer.from('') };
-
       const account = argumentAfter(args, '-a');
       if (args.includes('add-generic-password')) {
         if (failingWrites.has(account))
@@ -53,5 +53,5 @@ export function createFakeKeychain(): FakeKeychain {
     },
   });
 
-  return { store, calls, failingWrites, failingReads, failingDeletes };
+  return { store, calls, values, failingWrites, failingReads, failingDeletes };
 }

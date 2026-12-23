@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -65,6 +65,39 @@ describe('secretSet', () => {
   });
 });
 
+describe('Keychain reads', () => {
+  test('share one process across a burst of requests', () => {
+    const { store, calls } = createFakeKeychain();
+    store.secretSet('lakehouse/basic-token', 'first', 'default');
+    calls.length = 0;
+
+    for (let request = 0; request < 20; request += 1) {
+      expect(store.secretGet('lakehouse/basic-token', 'default')).toBe('first');
+    }
+    expect(calls).toHaveLength(1);
+
+    store.secretSet('lakehouse/basic-token', 'second', 'default');
+    expect(store.secretGet('lakehouse/basic-token', 'default')).toBe('second');
+    store.secretDelete('lakehouse/basic-token', 'default');
+    expect(store.secretGet('lakehouse/basic-token', 'default')).toBe('');
+  });
+
+  test('see changes made by other processes after a short window', () => {
+    const { store, values } = createFakeKeychain();
+    store.secretSet('api-key', 'old', 'default');
+    expect(store.secretGet('api-key', 'default')).toBe('old');
+    values.set(`profile/${getProfileId('default')}/api-key`, 'new');
+
+    const now = performance.now();
+    const clock = spyOn(performance, 'now').mockReturnValue(now + 1_001);
+    try {
+      expect(store.secretGet('api-key', 'default')).toBe('new');
+    } finally {
+      clock.mockRestore();
+    }
+  });
+});
+
 describe('secretDelete', () => {
   test('fails closed when Keychain deletion fails', () => {
     const keychain = createFakeKeychain();
@@ -92,6 +125,7 @@ for (const platform of ['linux', 'win32'] as const) {
     process.env.ALTERTABLE_SECRET_BACKEND = 'file';
     const store = createSecretStore({
       platform,
+      which: () => null,
       spawnSync() {
         throw new Error(
           'File credentials must not invoke a system keychain command.'

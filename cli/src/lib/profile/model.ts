@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -360,7 +359,7 @@ export function deleteProfile(
     key => [key, secrets.secretGet(key, name)] as const
   ).filter(([, value]) => value !== '');
   const savedConfig = readFileSync(profileConfigFile(name));
-  const quarantinedName = `.deleting-${randomBytes(8).toString('hex')}`;
+  const quarantinedName = `.deleting-${crypto.randomUUID()}`;
   operations.renameDirectory(name, quarantinedName);
   try {
     for (const key of SECRET_KEYS) secrets.secretDelete(key, quarantinedName);

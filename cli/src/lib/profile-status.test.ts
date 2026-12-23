@@ -7,6 +7,7 @@ import { createExecutionContext } from '@/lib/execution-context.ts';
 import { configureProfile } from '@/lib/profile-configure.ts';
 import { configureVerify } from '@/lib/profile-status.ts';
 import { createCliRuntime, setCliContext } from '@/lib/runtime.ts';
+import { secretSet } from '@/lib/secrets.ts';
 import { runWithCliRuntime } from '@/test-utils/runtime.ts';
 
 let testHome = '';
@@ -123,5 +124,55 @@ describe('configureVerify', () => {
       expect(result.errors).toHaveLength(1);
       expect(result.errors[0]?.plane).toBe('management');
     });
+  });
+
+  test('verifies both planes at the same time and reports them in order', async () => {
+    const lakehouseReached = Promise.withResolvers<void>();
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      async fetch(request) {
+        if (new URL(request.url).pathname === '/query') {
+          lakehouseReached.resolve();
+          return new Response('denied', { status: 403 });
+        }
+        // Answers only once the other plane's request is under way.
+        await lakehouseReached.promise;
+        return new Response('denied', { status: 403 });
+      },
+    });
+    delete process.env.ALTERTABLE_MOCK_HTTP_FILE;
+    const runtime = createCliRuntime({
+      debug: false,
+      json: false,
+      agent: false,
+      readTimeoutMs: 2_000,
+      connectTimeoutMs: 0,
+    });
+    try {
+      await runWithCliRuntime(runtime, async () => {
+        const url = `http://127.0.0.1:${server.port}`;
+        await configureProfile({
+          apiKey: 'atm_test',
+          env: 'prod',
+          controlPlaneUrl: url,
+        });
+        await configureProfile({ dataPlaneUrl: url });
+        const { profile, ...execution } = createExecutionContext(runtime);
+        secretSet('lakehouse/basic-token', 'dGVzdDp0ZXN0', profile);
+
+        const { errors } = await configureVerify(['management', 'lakehouse'], {
+          ...execution,
+          profile,
+        });
+        expect(errors.map(({ plane }) => plane)).toEqual([
+          'management',
+          'lakehouse',
+        ]);
+        expect(errors[0]?.message).toContain('403');
+      });
+    } finally {
+      await server.stop(true);
+    }
   });
 });

@@ -40,6 +40,7 @@ function fakeWindowsVault(values = new Map<string, string>()) {
   const failures = new Map<string, ProcessResult>();
   const store = createSecretStore({
     platform: 'win32',
+    which: () => null,
     spawnSync(command, args, options) {
       if (typeof options.input !== 'string')
         throw new Error('Expected JSON stdin');
@@ -259,6 +260,7 @@ test('Windows backend can be required explicitly, and opted out of', () => {
   );
   const linux = createSecretStore({
     platform: 'linux',
+    which: () => null,
     spawnSync: () => ({ status: 1, stdout: '' }),
   });
   expect(() => linux.secretStoreDisplay()).toThrow(

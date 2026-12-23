@@ -1,6 +1,7 @@
-import { describe, expect, test, beforeEach, afterEach } from 'bun:test';
+import { describe, expect, spyOn, test, beforeEach, afterEach } from 'bun:test';
 
 import {
+  createUploadProgressReporter,
   formatProgressStatus,
   formatUploadProgress,
   shouldShowProgress,
@@ -63,6 +64,29 @@ describe('formatUploadProgress', () => {
       configurable: true,
     });
     expect(shouldShowProgress()).toBe(false);
+  });
+});
+
+describe('createUploadProgressReporter', () => {
+  test('redraws at a bounded rate and always shows completion', () => {
+    const write = spyOn(process.stderr, 'write').mockReturnValue(true);
+    const clock = spyOn(performance, 'now').mockReturnValue(1_000);
+    try {
+      const { report } = createUploadProgressReporter(1_000);
+      for (let sentBytes = 1; sentBytes < 1_000; sentBytes += 1) {
+        report(sentBytes);
+      }
+      expect(write).toHaveBeenCalledTimes(1);
+
+      clock.mockReturnValue(1_080);
+      report(500);
+      report(1_000);
+      expect(write).toHaveBeenCalledTimes(3);
+      expect(write.mock.lastCall?.[0]).toContain('100%');
+    } finally {
+      clock.mockRestore();
+      write.mockRestore();
+    }
   });
 });
 

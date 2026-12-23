@@ -3,7 +3,8 @@ export async function* readTextStreamLines(
 ): AsyncGenerator<string, void, undefined> {
   const reader = stream.getReader();
   const decoder = new TextDecoder();
-  let buffer = '';
+  /** Start of a line whose end has not arrived yet. */
+  let pending = '';
   let complete = false;
 
   try {
@@ -13,24 +14,24 @@ export async function* readTextStreamLines(
         complete = true;
         break;
       }
-      buffer += decoder.decode(value, { stream: true });
-
-      let newlineIndex = buffer.indexOf('\n');
+      // Search only the new text: rescanning `pending` for every chunk would
+      // make a long line quadratic.
+      const text = decoder.decode(value, { stream: true });
+      let lineStart = 0;
+      let newlineIndex = text.indexOf('\n');
       while (newlineIndex !== -1) {
-        let line = buffer.slice(0, newlineIndex);
-        buffer = buffer.slice(newlineIndex + 1);
-        if (line.endsWith('\r')) {
-          line = line.slice(0, -1);
-        }
-        yield line;
-        newlineIndex = buffer.indexOf('\n');
+        yield withoutCarriageReturn(
+          pending + text.slice(lineStart, newlineIndex)
+        );
+        pending = '';
+        lineStart = newlineIndex + 1;
+        newlineIndex = text.indexOf('\n', lineStart);
       }
+      pending += text.slice(lineStart);
     }
 
-    buffer += decoder.decode();
-    if (buffer.length > 0) {
-      yield buffer.endsWith('\r') ? buffer.slice(0, -1) : buffer;
-    }
+    pending += decoder.decode();
+    if (pending.length > 0) yield withoutCarriageReturn(pending);
   } finally {
     if (!complete) {
       // Preserve the original parse/transport failure if cancellation also fails.
@@ -38,4 +39,8 @@ export async function* readTextStreamLines(
     }
     reader.releaseLock();
   }
+}
+
+function withoutCarriageReturn(line: string): string {
+  return line.endsWith('\r') ? line.slice(0, -1) : line;
 }

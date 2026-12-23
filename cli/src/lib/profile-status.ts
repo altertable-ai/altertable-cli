@@ -71,16 +71,24 @@ export async function configureVerify(
     errors: [],
   };
 
-  for (const plane of planes) {
-    const verifier = CONFIGURE_VERIFIERS[plane];
-    const stopProgress = startProgress(verifier.progressLabel);
-    try {
-      const successMessage = await verifier.verify(execution);
-      stopProgress(formatProgressStatus('success', successMessage));
+  // The planes are independent, so verify them together and report in order.
+  const verifications = planes.map(plane => ({
+    plane,
+    outcome: Promise.allSettled([CONFIGURE_VERIFIERS[plane].verify(execution)]),
+  }));
+  for (const { plane, outcome } of verifications) {
+    const { progressLabel, failureLabel } = CONFIGURE_VERIFIERS[plane];
+    const stopProgress = startProgress(progressLabel);
+    const [verification] = await outcome;
+    if (verification.status === 'fulfilled') {
+      stopProgress(formatProgressStatus('success', verification.value));
       result.verified[plane] = true;
-    } catch (error) {
-      stopProgress(formatProgressStatus('error', verifier.failureLabel));
-      result.errors.push({ plane, message: errorMessage(error) });
+    } else {
+      stopProgress(formatProgressStatus('error', failureLabel));
+      result.errors.push({
+        plane,
+        message: errorMessage(verification.reason),
+      });
     }
   }
 

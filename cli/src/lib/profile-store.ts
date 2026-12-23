@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -128,7 +127,7 @@ export function ensureProfileId(name: string): string {
   mkdirSync(profileDir(name), { recursive: true });
   const existingId = getProfileId(name);
   if (existingId) return existingId;
-  const id = randomUUID();
+  const id = crypto.randomUUID();
   kvSet(profileConfigFile(name), PROFILE_ID_KEY, id);
   return id;
 }
