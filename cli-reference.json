@@ -1630,6 +1630,20 @@
               "values": []
             },
             {
+              "name": "theme",
+              "aliases": [],
+              "type": "enum",
+              "description": "Color theme of the chart page; requires --visualization",
+              "required": false,
+              "repeatable": false,
+              "scope": "command",
+              "values": [
+                "light",
+                "dark"
+              ],
+              "default": "light"
+            },
+            {
               "name": "layout",
               "aliases": [],
               "type": "enum",

@@ -428,6 +428,7 @@ Human output is the default and respects `--layout auto|table|line`, `--columns`
 The types are `chart`, `pie`, `beeswarm`, `scatter`, `breakdown`, `heatmap`, `funnel-flow`, `funnel`, `retention`, `journey`, `ranked-list`, and `table`. The [`@altertable/data-app-visualization`](https://www.npmjs.com/package/@altertable/data-app-visualization) package documents them and ships a JSON Schema for each.
 
 - `--title` adds a title above the chart.
+- `--theme` sets the colors of the page: `light` (default) or `dark`.
 - `--output` is required, and replaces an existing file.
 - The CLI checks the spec before running the query, and its columns against the result. It draws nothing from an empty result, or from one that reached a row limit set by the server.
 - The page holds every column of the result, including those the chart does not show. Select only what you want to share.

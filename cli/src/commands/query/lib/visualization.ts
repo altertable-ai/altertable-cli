@@ -34,7 +34,7 @@ export async function readVisualizationSpec(
 export async function renderVisualization(
   result: LakehouseQueryResult,
   spec: VisualizationSpec,
-  title: string | undefined
+  options: { title: string | undefined; theme: 'light' | 'dark' }
 ): Promise<string> {
   const { rows_limit: rowsLimit } = result.metadata;
   if (typeof rowsLimit === 'number' && result.rows.length >= rowsLimit) {
@@ -48,9 +48,11 @@ export async function renderVisualization(
   const { renderVisualizationHtml } =
     await import('@altertable/data-app-visualization/html');
   try {
-    return renderVisualizationHtml({ columns, rows: result.rows }, spec, {
-      title,
-    });
+    return renderVisualizationHtml(
+      { columns, rows: result.rows },
+      spec,
+      options
+    );
   } catch (error) {
     const columnList = columns
       .map(({ name, type }) => (type ? `${name} (${type})` : name))
