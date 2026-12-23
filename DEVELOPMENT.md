@@ -91,7 +91,7 @@ git submodule update --init --recursive
 ## Build and package
 
 Builds enforce a 1.75 MiB uncompressed bundle budget in `cli/scripts/check-bundle-size.ts`. The page
-template of `query --visualization` takes about 0.7 MiB of it and loads only when the option is used.
+template of `query --visualization` takes about 0.8 MiB of it and loads only when the option is used.
 
 The JS bundle is the npm `bin` entry and a GitHub Release asset:
 
