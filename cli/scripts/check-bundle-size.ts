@@ -1,6 +1,6 @@
 // The standalone JavaScript bundle also feeds every native release build.
 // Keep compiler and app runtime dependencies in installed projects instead.
-// The page template of `query --visualization` takes about 0.7 MiB of it.
+// The page template of `query --visualization` takes about 0.8 MiB of it.
 const MAX_BUNDLE_BYTES = 1.75 * 1024 * 1024;
 
 export async function checkBundleSize(path: string): Promise<void> {
