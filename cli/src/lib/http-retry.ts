@@ -2,6 +2,8 @@ import { sleep } from '@/lib/sleep.ts';
 
 export const MAX_RETRY_ATTEMPTS = 3;
 const RETRY_BASE_DELAY_MS = 500;
+/** A longer Retry-After is reported to the caller instead of waited out. */
+const MAX_RETRY_DELAY_MS = 30_000;
 export const RETRYABLE_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
 
 export function isRetryableMethod(method: string): boolean {
@@ -52,6 +54,7 @@ export type HttpRetryOptions = {
 export function shouldRetryHttpRequest(
   options: HttpRetryOptions,
   status: number,
+  retryAfterHeader: string | null,
   attemptIndex: number,
   maxAttempts: number
 ): boolean {
@@ -59,6 +62,11 @@ export function shouldRetryHttpRequest(
     return false;
   }
   if (!RETRYABLE_STATUS_CODES.has(status)) {
+    return false;
+  }
+  if (
+    computeRetryDelayMs(attemptIndex, retryAfterHeader) > MAX_RETRY_DELAY_MS
+  ) {
     return false;
   }
   if (options.retry === true) {

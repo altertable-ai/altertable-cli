@@ -1,4 +1,5 @@
 import { CliError } from '@/lib/errors.ts';
+import { MAX_TIMER_MS } from '@/lib/sleep.ts';
 
 export function parseTimeoutSeconds(value: unknown, flagName: string): number {
   const text = String(value).trim();
@@ -12,5 +13,5 @@ export function parseTimeoutSeconds(value: unknown, flagName: string): number {
       `Invalid ${flagName}: must be a non-negative integer (seconds).`
     );
   }
-  return parsedSeconds * 1_000;
+  return Math.min(parsedSeconds * 1_000, MAX_TIMER_MS);
 }

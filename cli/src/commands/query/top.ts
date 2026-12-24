@@ -6,6 +6,7 @@ import {
 } from '@/commands/query/lib/top.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { CliError } from '@/lib/errors.ts';
+import { MAX_TIMER_MS } from '@/lib/sleep.ts';
 import { runLiveView } from '@/ui/terminal/live-view.ts';
 
 export const queryTopCommand = defineCommand({
@@ -87,5 +88,5 @@ function parseIntervalMs(value: string): number {
       `Invalid --interval: must be a number of seconds >= ${MIN_INTERVAL_MS / 1_000}.`
     );
   }
-  return intervalMs;
+  return Math.min(intervalMs, MAX_TIMER_MS);
 }

@@ -22,7 +22,8 @@ import { ensureFreshAccessToken } from '@/lib/oauth-profile.ts';
 type HttpRequestBody =
   | {
       json?: undefined;
-      body?: string | Blob | ArrayBuffer | ReadableStream;
+      /** Pass a function for a stream, so that a retry can read it again. */
+      body?: string | Blob | ArrayBuffer | (() => ReadableStream);
       contentType?: string;
     }
   | { json: unknown; body?: undefined; contentType?: undefined };
@@ -73,16 +74,21 @@ async function resolveRequestAuthHeader(
   return getLakehouseAuthHeader(context.profile);
 }
 
-async function toHttpSendOptions(
+function toHttpSendOptions(
   request: HttpRequest,
-  context: ExecutionContext
-): Promise<HttpSendOptions> {
+  context: ExecutionContext,
+  authorization: string
+): HttpSendOptions {
+  const { body } = request;
   return {
     method: request.method,
     url: resolvePlaneUrl(request, context.profile),
-    authorization: await resolveRequestAuthHeader(request, context),
+    authorization,
     ...(request.json === undefined
-      ? { body: request.body, contentType: request.contentType }
+      ? {
+          body: typeof body === 'function' ? body() : body,
+          contentType: request.contentType,
+        }
       : { body: JSON.stringify(request.json) }),
     extraHeaders: request.extraHeaders,
     connectTimeoutMs: request.connectTimeoutMs,
@@ -103,8 +109,6 @@ function isRecoverableLakehouseAuthFailure(
     error.status === 401 &&
     request.plane === 'lakehouse' &&
     request.authRecovery !== false &&
-    // A stream body was consumed by the failed attempt and cannot be resent.
-    !(request.body instanceof ReadableStream) &&
     canRecoverLakehouseAuth(profileName)
   );
 }
@@ -114,9 +118,9 @@ async function sendWithAuthRecovery<T>(
   context: ExecutionContext,
   send: (options: HttpSendOptions) => Promise<T>
 ): Promise<T> {
-  const options = await toHttpSendOptions(request, context);
+  const initial = await resolveRequestAuthHeader(request, context);
   try {
-    return await send(options);
+    return await send(toHttpSendOptions(request, context, initial));
   } catch (error) {
     if (!isRecoverableLakehouseAuthFailure(request, error, context.profile)) {
       throw error;
@@ -125,10 +129,10 @@ async function sendWithAuthRecovery<T>(
     // before the locally stored expiry: mint a fresh one and retry once.
     const latest = optionalAuth(() => getLakehouseAuthHeader(context.profile));
     const authorization =
-      latest && latest !== options.authorization
+      latest && latest !== initial
         ? latest
         : await provisionLakehouseCredential(context);
-    return send({ ...options, authorization });
+    return send(toHttpSendOptions(request, context, authorization));
   }
 }
 

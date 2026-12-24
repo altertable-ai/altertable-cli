@@ -219,6 +219,56 @@ describe('lakehouse credential provisioning', () => {
     ).toBe('{"ok":true}');
   });
 
+  test('reopens a stream body when it resends after a rejected credential', async () => {
+    configSet('api_key_env', 'production', 'default');
+    secretSet('api-key', 'atm_stored', 'default');
+    secretSet('lakehouse/basic-token', 'revoked', 'default');
+    configSet('lakehouse_credential_expiry', '4102444800000', 'default');
+    const uploads: string[] = [];
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      async fetch(request) {
+        const { pathname } = new URL(request.url);
+        if (pathname === '/upload') {
+          uploads.push(await request.text());
+          return uploads.length === 1
+            ? new Response('rejected', { status: 401 })
+            : new Response('stored');
+        }
+        return pathname.endsWith('/whoami')
+          ? Response.json({ principal: { id: 'user-1', type: 'User' } })
+          : Response.json({
+              credential: {
+                username: 'new-user',
+                expires_at: '2100-01-01T00:00:00Z',
+              },
+              password: 'new-pass',
+            });
+      },
+    });
+    configSet('api_base', server.url.origin, 'default');
+    configSet('management_api_base', server.url.origin, 'default');
+    const { runtime, context } = createTestExecution('default');
+    try {
+      const response = await runWithCliRuntime(runtime, () =>
+        sendHttp(
+          {
+            plane: 'lakehouse',
+            method: 'POST',
+            endpoint: '/upload',
+            body: () => new Blob(['id\n1\n']).stream(),
+          },
+          context
+        )
+      );
+      expect(response).toBe('stored');
+    } finally {
+      await server.stop(true);
+    }
+    expect(uploads).toEqual(['id\n1\n', 'id\n1\n']);
+  });
+
   test('shares an in-flight credential renewal for the same profile', async () => {
     configSet('api_key_env', 'production', 'default');
     secretSet('api-key', 'atm_stored', 'default');

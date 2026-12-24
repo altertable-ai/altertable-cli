@@ -254,7 +254,7 @@ describe('buildLakehouseQueryRequest', () => {
         {
           ...buildLakehouseQueryRequest({ statement: 'SELECT 1' }, true),
           url: 'https://example.com/query',
-          authorization: undefined,
+          body: undefined,
         },
         0
       )
@@ -268,7 +268,7 @@ describe('buildLakehouseQueryRequest', () => {
         {
           ...request,
           url: 'https://example.com/query',
-          authorization: undefined,
+          body: undefined,
         },
         0
       )

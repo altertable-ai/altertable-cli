@@ -14,7 +14,7 @@ export function startAppDevProxy(
   const server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
-    idleTimeout: 60,
+    idleTimeout: 0, // A long query can stay silent; the CLI timeouts bound it.
     async fetch(request) {
       const supplied = Buffer.from(
         request.headers.get('authorization')?.replace(/^Bearer /, '') ?? ''

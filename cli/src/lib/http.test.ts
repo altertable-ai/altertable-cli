@@ -177,6 +177,28 @@ describe('http retry policy', () => {
     }
   });
 
+  test('reports a Retry-After longer than the retry budget instead of waiting', async () => {
+    writeFileSync(
+      mockFile,
+      JSON.stringify([
+        {
+          urlPattern: '/busy',
+          status: 429,
+          body: 'rate limited',
+          retryAfter: '3600',
+        },
+        { urlPattern: '/busy', body: 'ok' },
+      ])
+    );
+
+    const error = await httpSend({
+      method: 'GET',
+      url: 'https://example.com/busy',
+    }).catch((thrown: unknown) => thrown);
+
+    expect(error).toMatchObject({ status: 429, retryAfterHeader: '3600' });
+  });
+
   test('computeRetryDelayMs uses exponential backoff', () => {
     expect(computeRetryDelayMs(0, null)).toBe(500);
     expect(computeRetryDelayMs(1, null)).toBe(1_000);

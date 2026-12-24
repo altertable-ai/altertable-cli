@@ -13,6 +13,7 @@ import {
   setCliContext,
   setCliRuntime,
 } from '@/lib/runtime.ts';
+import { sleep } from '@/lib/sleep.ts';
 import { runWithCliRuntime } from '@/test-utils/runtime.ts';
 import { renderCliErrorJson } from '@/ui/error.ts';
 
@@ -50,6 +51,18 @@ describe('parseGlobalOutputFlags', () => {
 });
 
 describe('mergeGlobalFlagsFromArgs', () => {
+  test('caps timeouts at the longest delay a timer supports', async () => {
+    const { connectTimeoutMs } = mergeGlobalFlagsFromArgs(
+      { debug: false, json: false, agent: false },
+      { 'connect-timeout': '9999999' }
+    );
+    let fired = false;
+    const timer = setTimeout(() => (fired = true), connectTimeoutMs);
+    await sleep(20);
+    clearTimeout(timer);
+    expect(fired).toBe(false);
+  });
+
   test('carries --ignore-ssl-errors into the context', () => {
     const merged = mergeGlobalFlagsFromArgs(
       { debug: false, json: false, agent: false },

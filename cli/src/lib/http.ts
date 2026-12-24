@@ -539,6 +539,7 @@ async function sendWithRetries<T>(
         !shouldRetryHttpRequest(
           options,
           error.status,
+          error.retryAfterHeader ?? null,
           attemptIndex,
           maxAttempts
         )

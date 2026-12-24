@@ -72,7 +72,7 @@ export async function sendLakehouseFile(
         method: 'POST',
         endpoint: `${endpoint}?${query.toString()}`,
         body: progress
-          ? file.stream().pipeThrough(byteCounter(progress.report))
+          ? () => file.stream().pipeThrough(byteCounter(progress.report))
           : file,
         contentType,
       },
