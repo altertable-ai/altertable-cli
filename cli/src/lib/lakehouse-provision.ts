@@ -12,7 +12,7 @@ import type { ExecutionContext } from '@/lib/execution-context.ts';
 import { sendManagementRequest } from '@/lib/management/request.ts';
 import { ensureFreshAccessToken } from '@/lib/oauth-profile.ts';
 import { isFromEnvProfile, configGet, configSet } from '@/lib/profile-store.ts';
-import { secretSet } from '@/lib/secrets.ts';
+import { secretDelete, secretSet } from '@/lib/secrets.ts';
 import { singleFlight } from '@/lib/single-flight.ts';
 import { span } from '@/ui/document.ts';
 import { renderDisplayText } from '@/ui/terminal/styles.ts';
@@ -41,6 +41,16 @@ export function canRecoverLakehouseAuth(profileName: string): boolean {
     configGet('lakehouse_credential_expiry', profileName) !== '' &&
     hasManagementCredentials(profileName)
   );
+}
+
+/**
+ * Forgets a credential minted for the management identity, which must not
+ * outlive that identity in the profile. Credentials configured by hand stay.
+ */
+export function clearProvisionedLakehouseCredential(profileName: string): void {
+  if (!configGet('lakehouse_credential_expiry', profileName)) return;
+  secretDelete('lakehouse/basic-token', profileName);
+  configSet('lakehouse_credential_expiry', '', profileName);
 }
 
 /** Concurrent requests share one new credential per profile. */
@@ -105,7 +115,9 @@ async function createLakehouseCredential(
   }
 
   const token = basicAuthToken(username, password);
-  secretSet('lakehouse/basic-token', token, context.profile);
+  // The expiry marks the credential as provisioned. Without it, an interrupted
+  // save would leave a token that looks configured by hand and is never renewed.
   configSet('lakehouse_credential_expiry', String(expiryMs), context.profile);
+  secretSet('lakehouse/basic-token', token, context.profile);
   return basicAuthHeader(token);
 }

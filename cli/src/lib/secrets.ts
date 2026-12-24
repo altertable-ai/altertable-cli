@@ -198,6 +198,8 @@ export function createSecretStore(
       // already leaked through argv must not be exposed there a second time.
       const useFile = vault === macosKeychain && options?.fromArgv;
       writeStored(account, value, useFile ? undefined : vault);
+      // Reads prefer the vault, so an older value there would hide this one.
+      if (useFile) vault.delete(account);
       if (!vault) warnFileBackendOnce();
     },
 

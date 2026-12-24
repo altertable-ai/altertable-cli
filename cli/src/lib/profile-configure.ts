@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 
 import { writeCommandOutput } from '@/lib/command-output.ts';
+import { assertSingleLine } from '@/lib/config-files.ts';
 import { CliError } from '@/lib/errors.ts';
+import { clearProvisionedLakehouseCredential } from '@/lib/lakehouse-provision.ts';
 import { clearOAuthTokens } from '@/lib/oauth-profile.ts';
 import {
   configSet,
@@ -61,6 +63,9 @@ export async function configureProfile(
   const credential = resolveCredential(options);
   for (const url of [dataPlaneUrl, controlPlaneUrl]) {
     if (url) assertAllowedApiBase(url, { allowInsecureHttp });
+  }
+  for (const [name, value] of Object.entries(credential ?? {})) {
+    assertSingleLine(name, value ?? '');
   }
 
   const profileName =
@@ -169,9 +174,10 @@ function resolveCredential(options: ConfigureOptions): Credential | undefined {
 
 function readSecretFromStdin(): string {
   // Bun's asynchronous stdin read can let Windows exit before credentials are saved.
-  return readFileSync(0, 'utf8').replace(/\n$/, '');
+  return readFileSync(0, 'utf8').replace(/\r?\n$/, '');
 }
 
+/** Saves the new secret before removing the ones it replaces, so a failure loses nothing. */
 function saveCredential(
   credential: Credential,
   profileName: string,
@@ -179,37 +185,28 @@ function saveCredential(
 ): void {
   switch (credential.kind) {
     case 'management_api_key':
-      clearManagementCredentials(profileName);
       secretSet('api-key', credential.apiKey, profileName, { fromArgv });
       configSet('api_key_env', credential.env, profileName);
       if (credential.organization) {
         configSet('organization_slug', credential.organization, profileName);
       }
+      clearOAuthTokens(profileName);
+      clearProvisionedLakehouseCredential(profileName);
       return;
     case 'lakehouse_basic_token':
-      clearLakehouseCredentials(profileName);
       secretSet('lakehouse/basic-token', credential.token, profileName);
+      configSet('lakehouse_credential_expiry', '', profileName);
+      secretDelete('lakehouse/password', profileName);
+      configSet('user', '', profileName);
       return;
     case 'lakehouse_credentials':
-      clearLakehouseCredentials(profileName);
-      configSet('user', credential.user, profileName);
       secretSet('lakehouse/password', credential.password, profileName, {
         fromArgv,
       });
+      configSet('user', credential.user, profileName);
+      secretDelete('lakehouse/basic-token', profileName);
+      configSet('lakehouse_credential_expiry', '', profileName);
   }
-}
-
-function clearLakehouseCredentials(profileName: string): void {
-  secretDelete('lakehouse/password', profileName);
-  secretDelete('lakehouse/basic-token', profileName);
-  configSet('user', '', profileName);
-  configSet('lakehouse_credential_expiry', '', profileName);
-}
-
-function clearManagementCredentials(profileName: string): void {
-  secretDelete('api-key', profileName);
-  clearOAuthTokens(profileName);
-  configSet('api_key_env', '', profileName);
 }
 
 function describeCredential(credential: Credential): string {

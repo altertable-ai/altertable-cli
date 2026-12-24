@@ -4,8 +4,10 @@ import {
   ConfigurationError,
   HttpError,
 } from '@/lib/errors.ts';
+import { clearProvisionedLakehouseCredential } from '@/lib/lakehouse-provision.ts';
 import { sendManagementRequest } from '@/lib/management/request.ts';
 import type { WhoamiResponse } from '@/lib/management/whoami.ts';
+import { clearOAuthTokens } from '@/lib/oauth-profile.ts';
 import { deriveProfileName, updateProfile } from '@/lib/profile/model.ts';
 import type { OutputSink } from '@/lib/runtime.ts';
 import { secretSet } from '@/lib/secrets.ts';
@@ -125,6 +127,8 @@ export async function loginServiceAccount(
     api_base: session.dataPlane,
     management_api_base: session.controlPlane,
   });
+  clearOAuthTokens(profileName);
+  clearProvisionedLakehouseCredential(profileName);
   secretSet('oauth/access-token', created.service_oauth_token, profileName);
 
   sink.writeHuman(

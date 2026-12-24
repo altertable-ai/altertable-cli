@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { configureProfile } from '@/lib/profile-configure.ts';
-import { profileExists, configGet } from '@/lib/profile-store.ts';
+import { profileExists, configGet, configSet } from '@/lib/profile-store.ts';
 import { createCliRuntime } from '@/lib/runtime.ts';
 import { secretGet } from '@/lib/secrets.ts';
 import { runWithCliRuntime } from '@/test-utils/runtime.ts';
@@ -141,5 +141,39 @@ describe('configureProfile', () => {
       'Nothing to configure'
     );
     expect(profileExists('staging')).toBe(false);
+  });
+
+  test('keeps the stored credential when the new one cannot be saved', async () => {
+    await configureProfile({ user: 'brightfold_prod', password: 'original' });
+
+    const message = await captureErrorMessage(() =>
+      configureProfile({ user: 'brightfold_prod', password: 'two\nlines' })
+    );
+
+    expect(message).toContain('the value contains a line break');
+    expect(secretGet('lakehouse/password', 'default')).toBe('original');
+    expect(configGet('user', 'default')).toBe('brightfold_prod');
+  });
+
+  test('replaces one lakehouse mechanism with the other', async () => {
+    await configureProfile({ user: 'brightfold_prod', password: 'secret' });
+    await configureProfile({ basicToken: 'dG9rZW4=' });
+    expect(secretGet('lakehouse/password', 'default')).toBe('');
+    expect(configGet('user', 'default')).toBe('');
+
+    await configureProfile({ user: 'brightfold_prod', password: 'secret' });
+    expect(secretGet('lakehouse/basic-token', 'default')).toBe('');
+    expect(secretGet('lakehouse/password', 'default')).toBe('secret');
+  });
+
+  test('a new management key drops only a provisioned lakehouse credential', async () => {
+    await configureProfile({ basicToken: 'bWFudWFs' });
+    await configureProfile({ apiKey: 'atm_first', env: 'production' });
+    expect(secretGet('lakehouse/basic-token', 'default')).toBe('bWFudWFs');
+
+    configSet('lakehouse_credential_expiry', '4102444800000', 'default');
+    await configureProfile({ apiKey: 'atm_second', env: 'production' });
+    expect(secretGet('lakehouse/basic-token', 'default')).toBe('');
+    expect(configGet('lakehouse_credential_expiry', 'default')).toBe('');
   });
 });

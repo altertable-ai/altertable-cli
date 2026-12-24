@@ -17,6 +17,7 @@ import {
   profileExists,
   setActiveProfile,
   configGet,
+  configSet,
 } from '@/lib/profile-store.ts';
 import { createEmptyProfile, updateProfile } from '@/lib/profile/model.ts';
 import { secretGet, secretSet } from '@/lib/secrets.ts';
@@ -169,6 +170,8 @@ async function completeBrowserLogin(
   });
   const cli = createCliTestHarness();
   const completion = cli.run(rawArgs);
+  // It can fail before it is awaited below, which would count as unhandled.
+  completion.catch(() => {});
 
   let authorizeUrl: URL | undefined;
   for (let attempt = 0; attempt < 100 && !authorizeUrl; attempt += 1) {
@@ -302,6 +305,9 @@ describe('login command', () => {
       },
       'default'
     );
+    // Minted for the old organization, so it must not serve the new one.
+    secretSet('lakehouse/basic-token', 'old_provisioned', 'default');
+    configSet('lakehouse_credential_expiry', '4102444800000', 'default');
 
     await completeBrowserLogin(
       ['login', '--replace-profile'],
@@ -316,6 +322,7 @@ describe('login command', () => {
     expect(profileExists('org-b_production')).toBe(false);
     expect(configGet('organization_slug', 'default')).toBe('org-b');
     expect(storedAccessToken('default')).toBe('replacement_token');
+    expect(secretGet('lakehouse/basic-token', 'default')).toBe('');
   });
 
   test('reused profiles inherit the control plane that authenticated the session', async () => {

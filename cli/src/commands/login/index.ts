@@ -6,13 +6,14 @@ import {
 import { defineCommand } from '@/lib/command.ts';
 import { resolveManagementApiRoot } from '@/lib/config.ts';
 import { assertRetrieved, ConfigurationError } from '@/lib/errors.ts';
+import { clearProvisionedLakehouseCredential } from '@/lib/lakehouse-provision.ts';
 import { sendManagementRequest } from '@/lib/management/request.ts';
 import {
   formatWhoamiPrincipalLine,
   type WhoamiResponse,
 } from '@/lib/management/whoami.ts';
 import { runLoginFlow, type TokenResponse } from '@/lib/oauth-flow.ts';
-import { storeOAuthTokens } from '@/lib/oauth-profile.ts';
+import { clearOAuthTokens, storeOAuthTokens } from '@/lib/oauth-profile.ts';
 import {
   profileExists,
   resolveWorkingProfile,
@@ -210,6 +211,8 @@ function storeLogin(
     api_base: dataPlane,
     management_api_base: controlPlane,
   });
+  clearOAuthTokens(profileName);
+  clearProvisionedLakehouseCredential(profileName);
   storeOAuthTokens(token, profileName);
 }
 

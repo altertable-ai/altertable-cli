@@ -52,6 +52,15 @@ describe('secretSet', () => {
     );
   });
 
+  test('an argv secret replaces an older one in the Keychain', () => {
+    const { store } = createFakeKeychain();
+    store.secretSet('api-key', 'old', 'default');
+
+    store.secretSet('api-key', 'new', 'default', { fromArgv: true });
+
+    expect(store.secretGet('api-key', 'default')).toBe('new');
+  });
+
   test('distinguishes a Keychain failure from a missing secret', () => {
     const keychain = createFakeKeychain();
     keychain.failingReads.add('profile/default/api-key');
