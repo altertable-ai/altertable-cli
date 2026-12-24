@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { defineArguments } from '@/lib/command.ts';
-import { copyProcessEnv } from '@/lib/env.ts';
+import { copyProcessEnv, readEnv } from '@/lib/env.ts';
 import { CliError, ConfigurationError, EXIT_GENERIC } from '@/lib/errors.ts';
 import { isRecord } from '@/lib/object.ts';
 
@@ -76,7 +76,7 @@ async function runAppCommand(
   directory: string,
   environment?: Record<string, string>
 ): Promise<number> {
-  const child = Bun.spawn([process.execPath, ...bunArguments(command)], {
+  const child = Bun.spawn([bunExecutable(), ...bunArguments(command)], {
     cwd: directory,
     env: appEnvironment(environment),
     stdin: 'inherit',
@@ -105,13 +105,28 @@ function bunArguments(command: AppCommand): string[] {
   return ['run', command];
 }
 
+/**
+ * The Bun that runs app code. The npm package already runs on one. Standalone
+ * executables need an installed Bun, because AOT builds leave out Bun's commands.
+ */
+export function bunExecutable(): string {
+  if (!Bun.isStandaloneExecutable) return process.execPath;
+  const bun = Bun.which('bun', { PATH: readEnv('PATH') });
+  if (!bun) {
+    throw new ConfigurationError('Data app commands need Bun on PATH.', {
+      details: 'Install it from https://bun.sh, then run the command again.',
+    });
+  }
+  return bun;
+}
+
 /** Runs Bun in an app directory and collects its output. */
 export async function captureBun(
   arguments_: readonly string[],
   directory: string,
   input = ''
 ): Promise<{ stdout: string; stderr: string; exitCode: number }> {
-  const child = Bun.spawn([process.execPath, ...arguments_], {
+  const child = Bun.spawn([bunExecutable(), ...arguments_], {
     cwd: directory,
     env: appEnvironment(),
     stdin: new Blob([input]),
@@ -133,11 +148,5 @@ export function appEnvironment(
   const inherited = Object.entries(copyProcessEnv()).filter(
     ([key]) => !key.startsWith('ALTERTABLE_')
   );
-  return {
-    ...Object.fromEntries(inherited),
-    ...environment,
-    // Native CLI executables contain Bun. This makes the executable run Bun's
-    // command and supports `bun` calls inside the project's scripts.
-    BUN_BE_BUN: '1',
-  };
+  return { ...Object.fromEntries(inherited), ...environment };
 }

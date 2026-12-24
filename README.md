@@ -66,6 +66,9 @@ Recommended for macOS and Linux:
 curl -fsSL https://install.altertable.ai | sh
 ```
 
+This installs a standalone executable. The `altertable app` commands that run app code, such as
+`app dev`, `app lint`, and `app build`, also need [Bun](https://bun.sh) on `PATH`.
+
 ### npm
 
 ```bash

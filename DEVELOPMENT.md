@@ -104,7 +104,7 @@ bun run pack:check             # smoke-test the actual packed executable and off
 
 ## Compile native binaries
 
-Release and CI compile standalone executables (no Bun runtime required on the target machine).
+Release and CI compile standalone executables (no Bun runtime required on the target machine, except for the `app` commands that run app code).
 
 The root `Makefile` is the easiest path. `make` (default target) detects the host OS/architecture and compiles the matching binary to `dist/altertable-<os>-<arch>`:
 

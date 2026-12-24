@@ -9,6 +9,7 @@ import {
   appDirectoryArgs,
   appEnvironment,
   assertAppOutputMode,
+  bunExecutable,
   requireAppScripts,
   runAppCommands,
 } from '@/commands/app/lib/run.ts';
@@ -86,7 +87,7 @@ export async function checkAppProject(
 ): Promise<void> {
   const child = Bun.spawn(
     [
-      process.execPath,
+      bunExecutable(),
       '-e',
       projectCheckScript,
       '--',

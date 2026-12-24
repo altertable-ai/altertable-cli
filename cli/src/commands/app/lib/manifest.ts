@@ -3,7 +3,11 @@ import { join } from 'node:path';
 
 import { recommendedDataAppVersion } from '@/commands/app/lib/package.ts';
 import { loadDataAppPayload } from '@/commands/app/lib/payload.ts';
-import { captureBun, runAppCommands } from '@/commands/app/lib/run.ts';
+import {
+  bunExecutable,
+  captureBun,
+  runAppCommands,
+} from '@/commands/app/lib/run.ts';
 import { configDir } from '@/lib/config-files.ts';
 import { ConfigurationError } from '@/lib/errors.ts';
 
@@ -15,6 +19,8 @@ export type AppManifest = {
 
 /** Reads the declaration of a local data app project. */
 export async function readAppManifest(directory: string): Promise<AppManifest> {
+  // A missing Bun is not a problem with app.ts, so report it before the catch.
+  bunExecutable();
   try {
     const source = await readFile(join(directory, 'app.ts'), 'utf8');
     return await extractAppManifest(source, await installFilePreview());
