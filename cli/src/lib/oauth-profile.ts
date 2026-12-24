@@ -1,7 +1,10 @@
+import { join } from 'node:path';
+
 import { resolveOAuthBase } from '@/lib/config.ts';
 import { ConfigurationError, HttpError } from '@/lib/errors.ts';
+import { withFileLock } from '@/lib/file-lock.ts';
 import { refreshAccessToken, type TokenResponse } from '@/lib/oauth-flow.ts';
-import { configGet, configSet } from '@/lib/profile-store.ts';
+import { configGet, configSet, profileDir } from '@/lib/profile-store.ts';
 import { secretDelete, secretGet, secretSet } from '@/lib/secrets.ts';
 import { singleFlight } from '@/lib/single-flight.ts';
 
@@ -14,10 +17,12 @@ export function storeOAuthTokens(
   oauthResponse: TokenResponse,
   profileName: string
 ): void {
-  secretSet(ACCESS_TOKEN_ACCOUNT, oauthResponse.access_token, profileName);
+  // The server already retired the old refresh token, so save the new one first.
+  // The expiry goes last: until it changes, an interrupted save is refreshed again.
   if (oauthResponse.refresh_token) {
     secretSet(REFRESH_TOKEN_ACCOUNT, oauthResponse.refresh_token, profileName);
   }
+  secretSet(ACCESS_TOKEN_ACCOUNT, oauthResponse.access_token, profileName);
   const expiresInMs = (oauthResponse.expires_in ?? 0) * 1000;
   configSet(OAUTH_EXPIRY_KEY, String(Date.now() + expiresInMs), profileName);
 }
@@ -28,28 +33,43 @@ export function clearOAuthTokens(profileName: string): void {
   configSet(OAUTH_EXPIRY_KEY, '', profileName);
 }
 
+// Longer than the default timeouts of the refresh request that may hold the lock.
+const REFRESH_LOCK_WAIT_MS = 120_000;
+
 /**
  * Refreshes an expiring OAuth session. Refresh tokens rotate, so concurrent
- * requests must share one refresh instead of invalidating each other's token.
+ * requests, here or in another CLI process, must share one refresh instead of
+ * invalidating each other's token.
  */
 export const ensureFreshAccessToken = singleFlight(
-  refreshExpiringToken,
+  async (profileName: string) => {
+    if (!isRefreshDue(profileName)) return;
+    await withFileLock(
+      join(profileDir(profileName), 'oauth.lock'),
+      REFRESH_LOCK_WAIT_MS,
+      () => refreshExpiringToken(profileName)
+    );
+  },
   profileName => profileName
 );
 
+function isRefreshDue(profileName: string): boolean {
+  // No expiry means the profile is not logged in via OAuth.
+  const expiry = Number.parseInt(configGet(OAUTH_EXPIRY_KEY, profileName), 10);
+  return !Number.isNaN(expiry) && Date.now() >= expiry - REFRESH_SKEW_MS;
+}
+
 async function refreshExpiringToken(profileName: string): Promise<void> {
-  const expiryRaw = configGet(OAUTH_EXPIRY_KEY, profileName);
-  if (!expiryRaw) {
-    return; // not logged in via OAuth
-  }
-  const expiry = Number.parseInt(expiryRaw, 10);
-  if (Number.isNaN(expiry) || Date.now() < expiry - REFRESH_SKEW_MS) {
-    return; // still fresh
+  if (!isRefreshDue(profileName)) {
+    return; // another process refreshed it while this one waited for the lock
   }
   const refreshToken = secretGet(REFRESH_TOKEN_ACCOUNT, profileName);
   if (!refreshToken) {
     return; // nothing to refresh with; the expired token will 401
   }
+  // A login or logout that finished during the request owns the session now.
+  const wasReplaced = () =>
+    secretGet(REFRESH_TOKEN_ACCOUNT, profileName) !== refreshToken;
   let oauthResponse: TokenResponse;
   try {
     oauthResponse = await refreshAccessToken(
@@ -67,6 +87,7 @@ async function refreshExpiringToken(profileName: string): Promise<void> {
       error instanceof HttpError &&
       (error.status === 400 || error.status === 401)
     ) {
+      if (wasReplaced()) return;
       clearOAuthTokens(profileName);
       throw new ConfigurationError(
         "Your login session expired or was revoked. Run 'altertable login' to sign in again."
@@ -74,5 +95,6 @@ async function refreshExpiringToken(profileName: string): Promise<void> {
     }
     throw error;
   }
+  if (wasReplaced()) return;
   storeOAuthTokens(oauthResponse, profileName);
 }

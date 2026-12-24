@@ -6,6 +6,7 @@ import {
   configDir,
   configFile,
   kvGet,
+  kvInitialize,
   kvRead,
   kvSet,
   kvUnset,
@@ -128,9 +129,13 @@ export function ensureProfileId(name: string): string {
   mkdirSync(profileDir(name), { recursive: true });
   const existingId = getProfileId(name);
   if (existingId) return existingId;
-  const id = randomUUID();
-  kvSet(profileConfigFile(name), PROFILE_ID_KEY, id);
-  return id;
+  // Secrets are stored under the ID, so parallel first runs must agree on one.
+  return kvInitialize(
+    profileConfigFile(name),
+    PROFILE_ID_KEY,
+    randomUUID(),
+    stored => PROFILE_ID_PATTERN.test(stored)
+  );
 }
 
 export function ensureProfilesLayout(): void {

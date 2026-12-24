@@ -70,7 +70,8 @@ Output, warning, and error rules live in [`cli-output`](../.agents/skills/cli-ou
 | `commands/query/`, `append/`, `upload/` | Data-plane commands                                              |
 | `commands/api/`                         | Management HTTP invoker (`api /path`), spec, routes              |
 | `commands/api/lib/request.ts`           | Request for `api`: endpoint, `--input`, `-f`, and `-F` fields    |
-| `lib/config-files.ts`                   | `key=value` file format and atomic writes                        |
+| `lib/config-files.ts`                   | `key=value` file format and atomic, cross-process-safe writes    |
+| `lib/file-lock.ts`                      | Lock shared by CLI processes, released if one dies               |
 | `lib/profile-store.ts`                  | Profile directories, active profile, stored settings             |
 | `lib/secrets.ts`                        | Secrets in the system vault or the credentials file              |
 | `lib/profile-configure.ts`              | Validates and saves one credential and its endpoints             |

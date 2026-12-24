@@ -109,6 +109,38 @@ describe('ensureFreshAccessToken', () => {
     ).toBeGreaterThan(Date.now());
   });
 
+  test('keeps a session that replaced this one during the refresh', async () => {
+    for (const status of [200, 400]) {
+      storeOAuthTokens(
+        { access_token: 'acc', refresh_token: 'ref', expires_in: 0 },
+        profileName
+      );
+      const server = Bun.serve({
+        hostname: '127.0.0.1',
+        port: 0,
+        fetch() {
+          storeOAuthTokens(
+            { access_token: 'login', refresh_token: 'new', expires_in: 3600 },
+            profileName
+          );
+          return Response.json(
+            { access_token: 'late', token_type: 'Bearer', refresh_token: 'l' },
+            { status }
+          );
+        },
+      });
+      delete process.env.ALTERTABLE_MOCK_HTTP_FILE;
+      configSet('management_api_base', server.url.origin, profileName);
+      try {
+        await ensureFreshAccessToken(profileName);
+      } finally {
+        await server.stop(true);
+      }
+      expect(storedAccessToken()).toBe('login');
+      expect(secretGet('oauth/refresh-token', profileName)).toBe('new');
+    }
+  });
+
   test('clears tokens and throws when refresh fails', async () => {
     writeFileSync(
       mockFile,

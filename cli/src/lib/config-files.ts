@@ -9,6 +9,7 @@ import {
 import { dirname, join } from 'node:path';
 
 import { ConfigurationError, isErrnoError } from '@/lib/errors.ts';
+import { withFileLockSync } from '@/lib/file-lock.ts';
 import { configDir } from '@/lib/user-directories.ts';
 
 export { configDir } from '@/lib/user-directories.ts';
@@ -92,17 +93,28 @@ export function kvGet(filePath: string, key: string): string {
 }
 
 export function kvSet(filePath: string, key: string, value: string): void {
-  if (value.includes('\n')) {
-    throw new ConfigurationError(
-      `Unable to save ${key}: the value contains a line break.`
-    );
-  }
-  try {
-    mkdirSync(dirname(filePath), { recursive: true });
-  } catch (error) {
-    throw configFileError('write', filePath, error);
-  }
+  ensureConfigDirectory(filePath);
+  withConfigFileLock(filePath, () => writeEntry(filePath, key, value));
+}
 
+/** The stored value when it is valid, else `value` after saving it. */
+export function kvInitialize(
+  filePath: string,
+  key: string,
+  value: string,
+  isValid: (stored: string) => boolean
+): string {
+  ensureConfigDirectory(filePath);
+  return withConfigFileLock(filePath, () => {
+    const stored = kvGet(filePath, key);
+    if (isValid(stored)) return stored;
+    writeEntry(filePath, key, value);
+    return value;
+  });
+}
+
+function writeEntry(filePath: string, key: string, value: string): void {
+  assertSingleLine(key, value);
   const content = readConfigFileIfPresent(filePath)?.trimEnd();
   const lines = content ? content.split('\n') : [];
   const entry = `${key}=${value}`;
@@ -112,18 +124,42 @@ export function kvSet(filePath: string, key: string, value: string): void {
   writeConfigFileAtomically(filePath, `${updated.join('\n')}\n`, 'write');
 }
 
-export function kvUnset(filePath: string, key: string): void {
-  const content = readConfigFileIfPresent(filePath);
-  if (content === undefined) {
-    return;
+/** Rejects a value that the line-based file format cannot hold. */
+export function assertSingleLine(name: string, value: string): void {
+  if (value.includes('\n')) {
+    throw new ConfigurationError(
+      `Unable to save ${name}: the value contains a line break.`
+    );
   }
+}
 
-  const output = content
-    .split('\n')
-    .filter(line => lineKey(line) !== key)
-    .join('\n');
-  if (output === content) return;
-  writeConfigFileAtomically(filePath, output, 'update');
+function ensureConfigDirectory(filePath: string): void {
+  try {
+    mkdirSync(dirname(filePath), { recursive: true });
+  } catch (error) {
+    throw configFileError('write', filePath, error);
+  }
+}
+
+const LOCK_WAIT_MS = 10_000;
+
+/** Every change rewrites the whole file, so parallel commands must take turns. */
+function withConfigFileLock<T>(filePath: string, update: () => T): T {
+  return withFileLockSync(`${filePath}.lock`, LOCK_WAIT_MS, update);
+}
+
+export function kvUnset(filePath: string, key: string): void {
+  if (!kvRead(filePath).has(key)) return;
+  withConfigFileLock(filePath, () => {
+    const content = readConfigFileIfPresent(filePath) ?? '';
+    const output = content
+      .split('\n')
+      .filter(line => lineKey(line) !== key)
+      .join('\n');
+    if (output !== content) {
+      writeConfigFileAtomically(filePath, output, 'update');
+    }
+  });
 }
 
 function lineKey(line: string): string {
