@@ -47,6 +47,18 @@ describe("scriptable exit codes and JSON errors", () => {
     expect(JSON.parse(result.stdout).profile.name).toBe("_from_env");
   });
 
+  test("a pipe reader that stops early is not an error", async () => {
+    await workspace.setupMockHttp([
+      { urlPattern: "/query", method: "POST", body: `id\n${"1234567\n".repeat(200_000)}` },
+    ]);
+    const result = await workspace.runCommand(
+      "altertable query 'SELECT 1' --format csv | head -1; exit ${PIPESTATUS[0]}",
+      { env: { ALTERTABLE_BASIC_AUTH_TOKEN: "dGVzdDp0ZXN0" } },
+    );
+
+    expect(result).toEqual({ exitCode: 0, stdout: "id\n", stderr: "" });
+  });
+
   test.each(["--help", "--version"])("%s bypasses environment validation", async (flag) => {
     const result = await workspace.runCommand(`altertable ${flag}`, {
       env: { ALTERTABLE_UPDATE_SOURCE: "gitlab" },

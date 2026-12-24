@@ -8,7 +8,11 @@ import {
 } from '@/lib/auth.ts';
 import { defineCommand } from '@/lib/command.ts';
 import { readEnv } from '@/lib/env.ts';
-import { ConfigurationError } from '@/lib/errors.ts';
+import {
+  ConfigurationError,
+  EXIT_GENERIC,
+  EXIT_SUCCESS,
+} from '@/lib/errors.ts';
 import type { ExecutionContext } from '@/lib/execution-context.ts';
 import { fetchManagementCatalogRows } from '@/lib/management/catalogs.ts';
 import { requireVerifiedPlanes } from '@/lib/profile-status.ts';
@@ -49,6 +53,7 @@ export const duckdbCommand = defineCommand({
         `Failed to launch duckdb: ${result.error.message}`
       );
     }
+    return { exitCode: result.status === 0 ? EXIT_SUCCESS : EXIT_GENERIC };
   },
 });
 

@@ -188,6 +188,16 @@ describe('duckdb attach-all', () => {
 });
 
 describe('duckdb attach-single-catalog', () => {
+  test('reports a failed shell through the exit code', async () => {
+    writeLakehouseOnlyMocks();
+    const succeeded = await runCommandWithTestRuntime(['duckdb', 'sales']);
+    workspace.writeFile('duckdb', '#!/bin/sh\nexit 3\n');
+    const failed = await runCommandWithTestRuntime(['duckdb', 'sales']);
+
+    expect(succeeded.exitCode).toBe(0);
+    expect(failed.exitCode).toBe(1);
+  });
+
   test('attaches the named catalog for a lakehouse-only profile', async () => {
     useLakehouseOnlyProfile();
     writeLakehouseOnlyMocks();

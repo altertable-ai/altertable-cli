@@ -1,3 +1,4 @@
+import { CliError, errorMessage } from '@/lib/errors.ts';
 import type { OutputSink } from '@/lib/runtime.ts';
 
 /** Copies a result the server already encoded, byte for byte. */
@@ -18,15 +19,27 @@ export async function writeQueryStream(
   }
 }
 
+/** Writes a rendered result. */
+export async function writeOutputFile(
+  outputPath: string,
+  text: string
+): Promise<void> {
+  await reportingWriteErrors(outputPath, () => Bun.write(outputPath, text));
+}
+
 async function writeStreamToFile(
   stream: ReadableStream<Uint8Array>,
   outputPath: string
 ): Promise<void> {
-  const writer = Bun.file(outputPath).writer();
+  const writer = await reportingWriteErrors(outputPath, async () =>
+    Bun.file(outputPath).writer()
+  );
   try {
-    await forEachChunk(stream, async chunk => {
-      await writer.write(chunk);
-    });
+    await forEachChunk(stream, chunk =>
+      reportingWriteErrors(outputPath, async () => {
+        await writer.write(chunk);
+      })
+    );
   } catch (error) {
     try {
       await writer.end();
@@ -35,7 +48,21 @@ async function writeStreamToFile(
     }
     throw error;
   }
-  await writer.end();
+  await reportingWriteErrors(outputPath, async () => writer.end());
+}
+
+async function reportingWriteErrors<T>(
+  outputPath: string,
+  write: () => Promise<T>
+): Promise<T> {
+  try {
+    return await write();
+  } catch (cause) {
+    throw new CliError(`Could not write output: ${outputPath}`, {
+      cause,
+      details: errorMessage(cause),
+    });
+  }
 }
 
 async function forEachChunk(

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { NetworkError, getCliExitCode } from '@/lib/errors.ts';
+import { CliError, NetworkError, getCliExitCode } from '@/lib/errors.ts';
 import { writeQueryStream } from '@/lib/query-destination.ts';
 import { createCliRuntime } from '@/lib/runtime.ts';
 
@@ -176,7 +176,8 @@ describe('writeQueryStream', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-    expect(failure).toBeInstanceOf(Error);
+    expect(failure).toBeInstanceOf(CliError);
+    expect((failure as CliError).message).toContain('Could not write output');
     expect(canceled).toBe(true);
     expect(stream.locked).toBe(false);
   });
@@ -225,7 +226,14 @@ describe('writeQueryStream', () => {
         await closeWriter();
         rmSync(dir, { recursive: true, force: true });
       }
-      expect(failure).toBe(mode === 'none' ? cleanupError : primaryError);
+      if (mode === 'transport') {
+        expect(failure).toBe(primaryError);
+      } else {
+        expect(failure).toMatchObject({
+          message: `Could not write output: ${file.name}`,
+          cause: mode === 'write' ? primaryError : cleanupError,
+        });
+      }
       expect(getCliExitCode(failure)).toBe(mode === 'transport' ? 9 : 1);
       expect(stream.locked).toBe(false);
     }

@@ -4,6 +4,7 @@ import type {
   LakehouseRow,
 } from '@/lib/lakehouse-ndjson.ts';
 import { writePagedOutput } from '@/lib/pager.ts';
+import { writeOutputFile } from '@/lib/query-destination.ts';
 import {
   queryCellValue,
   queryColumns,
@@ -33,7 +34,7 @@ export async function writeQueryOutput(
     const text = sink.json
       ? JSON.stringify(result, null, 2)
       : renderQueryOutput(result, format, displayOptions);
-    await Bun.write(outputPath, text.endsWith('\n') ? text : `${text}\n`);
+    await writeOutputFile(outputPath, text.endsWith('\n') ? text : `${text}\n`);
     return;
   }
   if (sink.json) {

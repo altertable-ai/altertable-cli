@@ -16,7 +16,7 @@ import {
   executeLakehouseQueryBytes,
   type LakehouseQueryInput,
 } from '@/lib/lakehouse/query.ts';
-import { writeQueryStream } from '@/lib/query-destination.ts';
+import { writeOutputFile, writeQueryStream } from '@/lib/query-destination.ts';
 import { parseQueryOutputOptions } from '@/lib/query-output-args.ts';
 import { writeQueryOutput } from '@/lib/query-output.ts';
 
@@ -111,7 +111,7 @@ export const queryCommand = defineCommand({
         title: args.title,
         theme: args.theme,
       });
-      await Bun.write(outputPath, html);
+      await writeOutputFile(outputPath, html);
       return;
     }
 

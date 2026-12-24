@@ -14,6 +14,7 @@ import {
   CommandParseError,
   EXIT_SUCCESS,
   getCliExitCode,
+  isErrnoError,
   shouldShowCommandExamplesOnError,
 } from '@/lib/errors.ts';
 import {
@@ -181,6 +182,8 @@ async function bootstrap(): Promise<number> {
     });
     return selection.exitCode;
   } catch (error) {
+    // The reader of a pipe, such as `head`, has all the output it wants.
+    if (isErrnoError(error, 'EPIPE')) return EXIT_SUCCESS;
     if (!isJsonOutput(getCliContext())) {
       const selection = resolveCommandSelection(main, rawArgs);
       if (error instanceof CommandParseError) {
