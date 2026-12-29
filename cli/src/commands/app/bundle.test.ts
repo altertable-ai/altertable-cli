@@ -87,3 +87,20 @@ test('requires a lockfile, so that versions cannot drift', async () => {
   await rejects(bundle(), /bun\.lock/);
   expect(existsSync(join(directory, 'node_modules'))).toBe(false);
 });
+
+test('uses the lockfile of a workspace only when it lists the app', async () => {
+  await rm(join(directory, 'bun.lock'));
+  const root = join(directory, '..');
+  await writeFile(join(root, 'bun.lock'), '{ "workspaces": { "": {} } }');
+  await rejects(bundle(), /needs a bun\.lock/);
+
+  await rm(join(root, 'bun.lock'));
+  await writeFile(
+    join(root, 'package.json'),
+    JSON.stringify({ name: 'root', private: true, workspaces: ['app'] })
+  );
+  const install = Bun.spawnSync([process.execPath, 'install'], { cwd: root });
+  expect(install.exitCode).toBe(0);
+  await bundle();
+  expect(existsSync(out)).toBe(true);
+}, 60_000);

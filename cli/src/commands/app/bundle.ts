@@ -1,6 +1,6 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 
 import { bundleApp, isBundledSource } from '@/commands/app/lib/bundle.ts';
 import {
@@ -81,19 +81,23 @@ export const appBundleCommand = defineCommand({
 
 /** Without a lockfile, each run could install and inline other versions. */
 function assertLockfile(directory: string): void {
-  let current = directory;
-  // A workspace keeps its lockfile in a parent directory.
-  while (
-    !['bun.lock', 'bun.lockb'].some(name => existsSync(join(current, name)))
-  ) {
-    const parent = dirname(current);
-    if (parent === current) {
-      throw new ConfigurationError(
-        `Data app in ${directory} needs a bun.lock, so that every bundle has the same package versions. Run \`altertable app build\` to create it.`
-      );
-    }
-    current = parent;
+  if (['bun.lock', 'bun.lockb'].some(name => existsSync(join(directory, name))))
+    return;
+  // A workspace keeps its lockfile in a parent directory, and lists its packages there.
+  let parent = directory;
+  while (dirname(parent) !== parent) {
+    parent = dirname(parent);
+    const lockfile = join(parent, 'bun.lock');
+    const path = relative(parent, directory).replaceAll('\\', '/');
+    if (
+      existsSync(lockfile) &&
+      readFileSync(lockfile, 'utf8').includes(`${JSON.stringify(path)}: {`)
+    )
+      return;
   }
+  throw new ConfigurationError(
+    `Data app in ${directory} needs a bun.lock, so that every bundle has the same package versions. Run \`altertable app build\` to create it.`
+  );
 }
 
 /** Replaces earlier bundles, but never source that someone wrote. */
