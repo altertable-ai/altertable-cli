@@ -198,3 +198,60 @@ test('requires the page that loads the app', async () => {
   await rm(join(directory, 'src/index.html'));
   await rejects(bundleApp(directory), /src\/index\.html/);
 });
+
+const PAGE_SCRIPT = '<script type="module" src="./main.tsx"></script>';
+
+test('keeps the styles of the page in cascade order', async () => {
+  await writeProject(directory, {
+    'src/index.html': `<link rel="stylesheet" href="https://fonts.test/css?family=Inter&amp;display=swap">
+<style media="print">.inline { background: url(./small.png); }</style>
+<link rel="stylesheet" href="./linked.css">${PAGE_SCRIPT}
+<noscript><p>Needs JavaScript</p></noscript><div id="root"><p>Loading</p></div>`,
+    'src/linked.css': '.linked { color: teal; }',
+    'src/small.png': SMALL_IMAGE,
+  });
+  const source = await bundleApp(directory);
+
+  expectHostedSource(source);
+  const styles = [
+    String.raw`@import \"https://fonts.test/css?family=Inter&display=swap\";`,
+    `.inline { background: url(\\"data:image/png;base64,${SMALL_IMAGE.toString('base64')}\\"); }`,
+    'style.media = "print";',
+    '.linked {',
+  ].map(text => source.indexOf(text));
+  expect(styles).not.toContain(-1);
+  expect(styles).toEqual(styles.toSorted((a, b) => a - b));
+});
+
+test.each([
+  ['<script>window.setting = 1;</script>', /inline or remote script/],
+  ['<script src="https://cdn.test/a.js"></script>', /inline or remote script/],
+  ['<div id="portal"></div>', /<div> outside #root/],
+  ['<div id="root" class="dark"></div>', /"class" on <div>/],
+])(
+  'rejects page content that a hosted app loses: %s',
+  async (html, message) => {
+    await writeProject(directory, { 'src/index.html': html + PAGE_SCRIPT });
+    await rejects(bundleApp(directory), message);
+  }
+);
+
+test.each(['./src/shared.ts', './src/app.css'])(
+  'rejects an import of %s in app.ts, which would not be shared with src',
+  async specifier => {
+    await writeProject(directory, {
+      'app.ts': `import '${specifier}';\n${starterFiles['app.ts']}`,
+      'src/shared.ts': 'export const shared = {};',
+      'src/app.css': '.app { color: teal; }',
+    });
+    await rejects(bundleApp(directory), /app\.ts cannot import/);
+  }
+);
+
+test('accepts types that app.ts imports', async () => {
+  await writeProject(directory, {
+    'app.ts': `import { Shared } from './src/shared.ts';\n${starterFiles['app.ts']}\nexport const shared: Shared = {};`,
+    'src/shared.ts': 'export type Shared = object;',
+  });
+  expectHostedSource(await bundleApp(directory));
+});

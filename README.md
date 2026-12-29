@@ -513,7 +513,7 @@ altertable app validate --file index.tsx
 altertable app update APP-1 --file index.tsx
 ```
 
-`app bundle` needs no separate Bun or Node.js, so it runs in CI and scheduled sandboxes that have only the `altertable` binary. It installs the versions in `bun.lock`, so commit that file and allow access to the npm registry. The same project and CLI version always give the same output. The host does not type-check bundled code; run `altertable app lint` for that.
+`app bundle` needs no separate Bun or Node.js, so it runs in CI and scheduled sandboxes that have only the `altertable` binary. It installs the versions in `bun.lock`, so commit that file and allow access to the npm registry. The same project and CLI version always give the same output. Hosted apps have their own page, so only the module scripts and styles of `src/index.html` are kept; other scripts and elements outside `#root` are errors. In the project, `app.ts` can import only types and the packages that hosted apps provide. The host does not type-check bundled code; run `altertable app lint` for that.
 
 ### Diagnostics
 

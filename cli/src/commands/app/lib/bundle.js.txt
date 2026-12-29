@@ -55,7 +55,14 @@ const separateManifest = {
 const includeManifest = {
   name: "include-manifest",
   setup(build) {
-    build.onResolve({ filter: /^altertable:manifest$/ }, () => ({ path: manifestFile }));
+    // Bun cannot find a virtual entrypoint once a filter matches it.
+    build.onResolve({ filter: /^(?!.*[/\\]data-app\.js$)/ }, ({ path, importer }) => {
+      if (path === MANIFEST) return { path: manifestFile };
+      // The first build already inlined what src imports. A second copy would not share its state.
+      if (importer === manifestFile) {
+        throw new Error(`app.ts cannot import "${path}" when bundled. Move the code that needs it to src.`);
+      }
+    });
   },
 };
 
@@ -67,20 +74,23 @@ const inlineStylesheetFiles = {
   name: "inline-stylesheet-files",
   setup(build) {
     build.onLoad({ filter: /\.css$/ }, async ({ path }) => {
-      const css = await Bun.file(path).text();
-      const inlined = new Map();
-      for (const [match, double, single, bare] of css.matchAll(CSS_URL)) {
-        const url = double ?? single ?? bare;
-        if (!url || /^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(url)) continue;
-        const [, name, fragment = ""] = /^([^?#]*)(?:\?[^#]*)?(#.*)?$/.exec(url);
-        const file = Bun.file(resolve(dirname(path), name));
-        if (!(await file.exists())) throw new Error(`Cannot find "${url}" in ${path}.`);
-        inlined.set(match, `url("${await dataUrl(file)}${fragment}")`);
-      }
-      return { contents: css.replace(CSS_URL, (match) => inlined.get(match) ?? match), loader: "css" };
+      return { contents: await inlineCssFiles(await Bun.file(path).text(), path), loader: "css" };
     });
   },
 };
+
+async function inlineCssFiles(css, path) {
+  const inlined = new Map();
+  for (const [match, double, single, bare] of css.matchAll(CSS_URL)) {
+    const url = double ?? single ?? bare;
+    if (!url || /^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(url)) continue;
+    const [, name, fragment = ""] = /^([^?#]*)(?:\?[^#]*)?(#.*)?$/.exec(url);
+    const file = Bun.file(resolve(dirname(path), name));
+    if (!(await file.exists())) throw new Error(`Cannot find "${url}" in ${path}.`);
+    inlined.set(match, `url("${await dataUrl(file)}${fragment}")`);
+  }
+  return css.replace(CSS_URL, (match) => inlined.get(match) ?? match);
+}
 
 async function dataUrl(file) {
   const type = file.type.split(";")[0];
@@ -113,10 +123,8 @@ async function bundle() {
   if (!script) throw new Error(`${PAGE} does not load a module script.`);
 
   let code = await script.text();
-  let css = "";
   for (const output of outputs) {
-    if (output.path.endsWith(".css")) css += await output.text();
-    else if (!/\.(?:js|html)$/.test(output.path)) {
+    if (!/\.(?:js|css|html)$/.test(output.path)) {
       // A file that code imports: the module exports the path of the emitted copy.
       code = code.replaceAll(JSON.stringify(output.path), JSON.stringify(await dataUrl(output)));
     }
@@ -134,16 +142,71 @@ async function bundle() {
     .scanImports(source)
     .find(({ path }) => !HOSTED_IMPORTS.has(path));
   if (rejected) throw new Error(`"${rejected.path}" is not available in hosted data apps and cannot be inlined.`);
-  return css ? `${styleElement(css)}\n${source}` : source;
+  const styles = await pageStyles(outputs);
+  return [...styles.map(styleElement), source].join("\n");
+}
+
+// The host has its own page, so these have nothing to lose.
+const PAGE_ELEMENTS = new Set(["html", "head", "body", "meta", "title", "base", "link", "style", "script"]);
+
+/** Returns the styles of the built page in cascade order, and rejects what a hosted app would lose. */
+async function pageStyles(outputs) {
+  const built = new Map(await Promise.all(outputs.map(async (output) => [output.path, await output.text()])));
+  const html = [...built].find(([path]) => path.endsWith(".html"))[1];
+
+  // React replaces the content of the root, and hosted apps always run scripts.
+  const page = new HTMLRewriter()
+    .on("html, body, #root", { element: rejectStyling })
+    .on("#root, noscript", { element: (element) => element.remove() })
+    .transform(html);
+
+  const styles = [];
+  new HTMLRewriter()
+    .on("*", {
+      element({ tagName }) {
+        if (PAGE_ELEMENTS.has(tagName)) return;
+        throw new Error(`${PAGE} has a <${tagName}> outside #root, which hosted data apps ignore. Render it in src.`);
+      },
+    })
+    .on("script", {
+      element(element) {
+        if (built.has(element.getAttribute("src"))) return;
+        throw new Error(`${PAGE} has an inline or remote script, which hosted data apps ignore. Import it in src.`);
+      },
+    })
+    .on('link[rel="stylesheet" i][href]', {
+      element(element) {
+        const href = element.getAttribute("href").replaceAll("&amp;", "&");
+        const css = built.get(href) ?? `@import ${JSON.stringify(href)};`;
+        styles.push({ css, media: element.getAttribute("media") });
+      },
+    })
+    .on("style", {
+      element(element) {
+        styles.push({ css: "", media: element.getAttribute("media") });
+      },
+      text({ text }) {
+        styles.at(-1).css += text;
+      },
+    })
+    .transform(page);
+  for (const style of styles) style.css = await inlineCssFiles(style.css, resolve(PAGE));
+  return styles;
+}
+
+function rejectStyling(element) {
+  const name = ["class", "style"].find((attribute) => element.hasAttribute(attribute));
+  if (!name) return;
+  throw new Error(`${PAGE} sets "${name}" on <${element.tagName}>, which hosted data apps ignore. Set it in src.`);
 }
 
 /** Runs before mountDataApp() adds the SDK styles, like the stylesheet link of a local build. */
-function styleElement(css) {
+function styleElement({ css, media }) {
   // Bun labels each file with its path, which can differ between checkouts.
   const text = css.replace(/^\/\* .+ \*\/\n/gm, "");
   return `{
   const style = document.createElement("style");
-  style.textContent = ${JSON.stringify(text)};
+  style.textContent = ${JSON.stringify(text)};${media ? `\n  style.media = ${JSON.stringify(media)};` : ""}
   document.head.append(style);
 }`;
 }
