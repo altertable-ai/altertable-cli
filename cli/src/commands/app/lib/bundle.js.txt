@@ -1,0 +1,156 @@
+import { dirname, resolve } from "node:path";
+
+// Mirrors the import allowlist of the hosted bundler, which rejects anything else.
+const HOSTED_IMPORTS = new Set([
+  "react",
+  "react/jsx-runtime",
+  "react-dom",
+  "react-dom/client",
+  "@altertable/data-app",
+  "@altertable/data-app/appearance",
+  "@altertable/data-app/client",
+  "@altertable/data-app/config",
+  "@altertable/data-app/contract",
+  "@altertable/data-app/format",
+  "@altertable/data-app-react",
+  "@altertable/data-app-react/ui",
+]);
+const SERVER_IMPORT = /^@altertable\/(?:data-app\/server|data-app-bun|data-app-worker)(?:\/|$)/;
+const PAGE = "src/index.html";
+const MANIFEST = "altertable:manifest";
+const manifestFile = resolve("app.ts");
+
+const hostedImports = {
+  name: "hosted-imports",
+  setup(build) {
+    build.onResolve({ filter: /^(?:react|react-dom|@altertable\/[^/]+)(?:\/|$)/ }, ({ path, kind }) => {
+      if (SERVER_IMPORT.test(path)) {
+        throw new Error(`"${path}" cannot run in a hosted data app. Use import type for server types.`);
+      }
+      if (!HOSTED_IMPORTS.has(path)) return;
+      // A browser has no require(), so CommonJS packages reach React through an import.
+      if (kind === "require-call") return { path, namespace: "hosted-require" };
+      return { path, external: true };
+    });
+    build.onLoad({ filter: /.*/, namespace: "hosted-require" }, ({ path }) => ({
+      contents: `import * as hosted from ${JSON.stringify(path)}; module.exports = hosted;`,
+      loader: "js",
+    }));
+  },
+};
+
+/** Keeps app.ts out of the first build, where import() would move its declaration into a function. */
+const separateManifest = {
+  name: "separate-manifest",
+  setup(build) {
+    build.onResolve({ filter: /^altertable:manifest$/ }, ({ path }) => ({ path, external: true }));
+    build.onLoad({ filter: /[/\\]app\.ts$/ }, async ({ path }) => {
+      if (path !== manifestFile) return;
+      const { exports } = new Bun.Transpiler({ loader: "ts" }).scan(await Bun.file(path).text());
+      return { contents: `export { ${exports.join(", ")} } from "${MANIFEST}";`, loader: "ts" };
+    });
+  },
+};
+
+const includeManifest = {
+  name: "include-manifest",
+  setup(build) {
+    build.onResolve({ filter: /^altertable:manifest$/ }, () => ({ path: manifestFile }));
+  },
+};
+
+// Comments and @import rules match first, so that their URLs stay as they are.
+const CSS_URL = /\/\*[\s\S]*?\*\/|@import[^;]*;|url\(\s*(?:"([^"]*)"|'([^']*)'|([^"')\s]*))\s*\)/g;
+
+/** Bun inlines only small files that a stylesheet refers to, and has no setting for it. */
+const inlineStylesheetFiles = {
+  name: "inline-stylesheet-files",
+  setup(build) {
+    build.onLoad({ filter: /\.css$/ }, async ({ path }) => {
+      const css = await Bun.file(path).text();
+      const inlined = new Map();
+      for (const [match, double, single, bare] of css.matchAll(CSS_URL)) {
+        const url = double ?? single ?? bare;
+        if (!url || /^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(url)) continue;
+        const [, name, fragment = ""] = /^([^?#]*)(?:\?[^#]*)?(#.*)?$/.exec(url);
+        const file = Bun.file(resolve(dirname(path), name));
+        if (!(await file.exists())) throw new Error(`Cannot find "${url}" in ${path}.`);
+        inlined.set(match, `url("${await dataUrl(file)}${fragment}")`);
+      }
+      return { contents: css.replace(CSS_URL, (match) => inlined.get(match) ?? match), loader: "css" };
+    });
+  },
+};
+
+async function dataUrl(file) {
+  const type = file.type.split(";")[0];
+  return `data:${type};base64,${Buffer.from(await file.arrayBuffer()).toString("base64")}`;
+}
+
+async function build(options) {
+  const { success, logs, outputs } = await Bun.build({
+    target: "browser",
+    format: "esm",
+    define: { "process.env.NODE_ENV": '"production"' },
+    throw: false,
+    ...options,
+  });
+  if (!success) throw new Error(logs.map(formatLog).join("\n"));
+  return outputs;
+}
+
+function formatLog({ message, position }) {
+  return position?.file ? `${position.file}:${position.line}:${position.column}: ${message}` : message;
+}
+
+async function bundle() {
+  if (!(await Bun.file(PAGE).exists())) throw new Error(`Cannot find ${PAGE}, the page that loads the app.`);
+  const outputs = await build({
+    entrypoints: [PAGE],
+    plugins: [hostedImports, separateManifest, inlineStylesheetFiles],
+  });
+  const script = outputs.find(({ path }) => path.endsWith(".js"));
+  if (!script) throw new Error(`${PAGE} does not load a module script.`);
+
+  let code = await script.text();
+  let css = "";
+  for (const output of outputs) {
+    if (output.path.endsWith(".css")) css += await output.text();
+    else if (!/\.(?:js|html)$/.test(output.path)) {
+      // A file that code imports: the module exports the path of the emitted copy.
+      code = code.replaceAll(JSON.stringify(output.path), JSON.stringify(await dataUrl(output)));
+    }
+  }
+
+  // The first build is one flat module, so app.ts now lands at the top level.
+  const entrypoint = resolve("data-app.js");
+  const [app] = await build({
+    entrypoints: [entrypoint],
+    files: { [entrypoint]: code },
+    plugins: [hostedImports, includeManifest],
+  });
+  const source = await app.text();
+  const rejected = new Bun.Transpiler({ loader: "js" })
+    .scanImports(source)
+    .find(({ path }) => !HOSTED_IMPORTS.has(path));
+  if (rejected) throw new Error(`"${rejected.path}" is not available in hosted data apps and cannot be inlined.`);
+  return css ? `${styleElement(css)}\n${source}` : source;
+}
+
+/** Runs before mountDataApp() adds the SDK styles, like the stylesheet link of a local build. */
+function styleElement(css) {
+  // Bun labels each file with its path, which can differ between checkouts.
+  const text = css.replace(/^\/\* .+ \*\/\n/gm, "");
+  return `{
+  const style = document.createElement("style");
+  style.textContent = ${JSON.stringify(text)};
+  document.head.append(style);
+}`;
+}
+
+try {
+  await Bun.write(Bun.stdout, await bundle());
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
+}

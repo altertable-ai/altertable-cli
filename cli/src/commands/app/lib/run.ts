@@ -105,6 +105,19 @@ function bunArguments(command: AppCommand): string[] {
   return ['run', command];
 }
 
+/** Installs the locked packages, and reports Bun's output only when it fails. */
+export async function installAppPackages(directory: string): Promise<void> {
+  const { stderr, exitCode } = await captureBun(
+    bunArguments('install-frozen'),
+    directory
+  );
+  if (exitCode !== 0) {
+    throw new ConfigurationError(
+      `Could not install the packages of ${directory}.\n${stderr.trim()}`
+    );
+  }
+}
+
 /** Runs Bun in an app directory and collects its output. */
 export async function captureBun(
   arguments_: readonly string[],

@@ -95,7 +95,7 @@ Source of truth: `src/commands/index.ts`. Verify with `bin/altertable --help`.
 altertable
 ├── login, logout
 ├── app
-│   └── create, dev, build, lint, upgrade, validate, publish, update
+│   └── create, dev, build, bundle, lint, upgrade, validate, publish, pull, update
 ├── profile
 │   └── configure, show, list, status, switch, current, env, rename, delete
 ├── catalog

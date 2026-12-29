@@ -1,4 +1,5 @@
 import { appBuildCommand } from '@/commands/app/build.ts';
+import { appBundleCommand } from '@/commands/app/bundle.ts';
 import { appCreateCommand } from '@/commands/app/create.ts';
 import { appDevCommand } from '@/commands/app/dev.ts';
 import { appLintCommand } from '@/commands/app/lint.ts';
@@ -14,13 +15,14 @@ export const appCommand = defineCommand({
     name: 'app',
     commandGroup: 'platform',
     description:
-      'Create, develop, lint, build, and upgrade local data apps; validate, publish, pull, and update data apps.',
+      'Create, develop, lint, build, bundle, and upgrade local data apps; validate, publish, pull, and update data apps.',
     examples: [
       'altertable app create my-app',
       'altertable app dev',
       'altertable app dev --file index.tsx',
       'altertable app lint',
       'altertable app build',
+      'altertable app bundle',
       'altertable app upgrade',
       'altertable app validate --file index.tsx',
       "altertable app publish --title 'Revenue explorer' --file index.tsx",
@@ -32,6 +34,7 @@ export const appCommand = defineCommand({
     create: appCreateCommand,
     dev: appDevCommand,
     build: appBuildCommand,
+    bundle: appBundleCommand,
     lint: appLintCommand,
     upgrade: appUpgradeCommand,
     validate: appValidateCommand,

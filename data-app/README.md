@@ -47,6 +47,14 @@ populated Bun cache. Generated apps depend on the runtime packages, not the exam
 The manifest compiler runs in the installed preview tooling, outside the shipped CLI bundle;
 directory and file scopes are extracted statically before receiving lakehouse access.
 
+## Bundle for hosting
+
+`altertable app bundle` runs `cli/src/commands/app/lib/bundle.js.txt` with the CLI's own Bun, in
+the project directory. It writes the single file that hosted apps accept. `HOSTED_IMPORTS` in that
+script mirrors the import allowlist of the hosted bundler; update it when the host allows another
+entry point. `app.ts` joins the bundle in a second build, because a bundler moves a module that
+`import()` reaches into a function, where the host cannot read `defineDataApp()`.
+
 ## Adopt an SDK release
 
 Update the exact examples and manifest-tooling pins in `cli/package.json` and runtime pins in

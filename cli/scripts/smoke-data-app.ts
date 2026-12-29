@@ -113,6 +113,11 @@ async function smokeInstalledApp(cli: CliRunner, app: string): Promise<void> {
     }
     await runCli(connected, ['app', 'lint', '--dir', app]);
     await smokePreview(connected, ['--dir', app], checkStarterPreview);
+    await smokePreview(
+      connected,
+      ['--file', await bundleStarter(connected, app)],
+      checkBundlePreview
+    );
 
     const file = join(app, 'index.tsx');
     await Bun.write(file, FILE_PREVIEW_SOURCE);
@@ -127,6 +132,12 @@ async function smokeInstalledApp(cli: CliRunner, app: string): Promise<void> {
   } finally {
     await lakehouse.stop(true);
   }
+}
+
+async function bundleStarter(cli: CliRunner, app: string): Promise<string> {
+  const file = join(app, 'bundle.tsx');
+  await runCli(cli, ['app', 'bundle', '--dir', app, '--out', file]);
+  return file;
 }
 
 const LAKEHOUSE_USERNAME = 'preview-user';
@@ -164,6 +175,16 @@ async function checkStarterPreview(url: string): Promise<void> {
     url,
     '/api/query/sampleCountsByGroup',
     { limit: 1, params: { groupName: 'all' } },
+    'Alpha'
+  );
+}
+
+async function checkBundlePreview(url: string): Promise<void> {
+  await waitUntilServing(`${url}/bundle.js`);
+  await checkFirstValue(
+    url,
+    '/api/query',
+    { queryId: 'sampleCountsByGroup', limit: 1, params: { groupName: 'all' } },
     'Alpha'
   );
 }

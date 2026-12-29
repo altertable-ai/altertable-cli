@@ -412,12 +412,12 @@ altertable --json doctor
 
 ### `altertable app`
 
-Create, develop, lint, build, and upgrade local data apps; validate, publish, pull, and update data apps.
+Create, develop, lint, build, bundle, and upgrade local data apps; validate, publish, pull, and update data apps.
 
 **Usage**
 
 ```bash
-altertable app create|dev|build|lint|upgrade|validate|publish|pull|update
+altertable app create|dev|build|bundle|lint|upgrade|validate|publish|pull|update
 ```
 
 **Subcommands**
@@ -425,6 +425,7 @@ altertable app create|dev|build|lint|upgrade|validate|publish|pull|update
 - `create` — Create a local data app project from the editable standalone example.
 - `dev` — Preview a local data app directory, or a single-file data app, with lakehouse access.
 - `build` — Typecheck and build a local data app without Altertable credentials.
+- `bundle` — Bundle a local data app into the single source file that validate, publish, and update accept.
 - `lint` — Lint a local data app project: format, lint rules, types, contracts, build, and client credential boundary.
 - `upgrade` — Update a local data app's package to the CLI's tested version.
 - `validate` — Type-check and bundle a data app from source without saving.
@@ -440,6 +441,7 @@ altertable app dev
 altertable app dev --file index.tsx
 altertable app lint
 altertable app build
+altertable app bundle
 altertable app upgrade
 altertable app validate --file index.tsx
 altertable app publish --title 'Revenue explorer' --file index.tsx
@@ -526,6 +528,30 @@ altertable app build [options]
 ```bash
 altertable app build
 altertable app build --dir ./my-app
+```
+
+#### `altertable app bundle`
+
+Bundle a local data app into the single source file that validate, publish, and update accept.
+
+**Usage**
+
+```bash
+altertable app bundle [options]
+```
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--dir <DIR>` | App directory (default: current directory). |
+| `--out <OUT>` | Path to write the bundled React source to (default: index.tsx). |
+
+**Examples**
+
+```bash
+altertable app bundle
+altertable app bundle --dir ./my-app --out my-app.tsx
 ```
 
 #### `altertable app lint`

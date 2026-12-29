@@ -813,9 +813,9 @@
         {
           "id": "altertable-app",
           "command": "altertable app",
-          "description": "Create, develop, lint, build, and upgrade local data apps; validate, publish, pull, and update data apps.",
+          "description": "Create, develop, lint, build, bundle, and upgrade local data apps; validate, publish, pull, and update data apps.",
           "usage": [
-            "altertable app create|dev|build|lint|upgrade|validate|publish|pull|update"
+            "altertable app create|dev|build|bundle|lint|upgrade|validate|publish|pull|update"
           ],
           "aliases": [],
           "arguments": [],
@@ -826,6 +826,7 @@
             "altertable app dev --file index.tsx",
             "altertable app lint",
             "altertable app build",
+            "altertable app bundle",
             "altertable app upgrade",
             "altertable app validate --file index.tsx",
             "altertable app publish --title 'Revenue explorer' --file index.tsx",
@@ -956,6 +957,43 @@
               "examples": [
                 "altertable app build",
                 "altertable app build --dir ./my-app"
+              ],
+              "subcommands": []
+            },
+            {
+              "id": "altertable-app-bundle",
+              "command": "altertable app bundle",
+              "description": "Bundle a local data app into the single source file that validate, publish, and update accept.",
+              "usage": [
+                "altertable app bundle [options]"
+              ],
+              "aliases": [],
+              "arguments": [],
+              "options": [
+                {
+                  "name": "dir",
+                  "aliases": [],
+                  "type": "string",
+                  "description": "App directory (default: current directory).",
+                  "required": false,
+                  "repeatable": false,
+                  "scope": "command",
+                  "values": []
+                },
+                {
+                  "name": "out",
+                  "aliases": [],
+                  "type": "string",
+                  "description": "Path to write the bundled React source to (default: index.tsx).",
+                  "required": false,
+                  "repeatable": false,
+                  "scope": "command",
+                  "values": []
+                }
+              ],
+              "examples": [
+                "altertable app bundle",
+                "altertable app bundle --dir ./my-app --out my-app.tsx"
               ],
               "subcommands": []
             },
