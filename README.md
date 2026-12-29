@@ -503,6 +503,18 @@ altertable api /environments/production/connections --input postgres-connection.
 printf '%s' '{"name":"Analytics"}' | altertable api /environments/production/databases --input -
 ```
 
+### Data apps from Git
+
+Hosted data apps are a single `index.tsx`. Keep the project that `altertable app create` generates in Git, and bundle it before you publish:
+
+```bash
+altertable app bundle --dir ./my-app --out index.tsx
+altertable app validate --file index.tsx
+altertable app update APP-1 --file index.tsx
+```
+
+`app bundle` needs no separate Bun or Node.js, so it runs in CI and scheduled sandboxes that have only the `altertable` binary. It installs the versions in `bun.lock`, so commit that file and allow access to the npm registry. The same project and CLI version always give the same output. Hosted apps have their own page, so only the module scripts and styles of `src/index.html` are kept; other scripts and elements outside `#root` are errors. In the project, `app.ts` can import only types and the packages that hosted apps provide. The host does not type-check bundled code; run `altertable app lint` for that.
+
 ### Diagnostics
 
 Run read-only checks against the selected profile, credential store, and both API

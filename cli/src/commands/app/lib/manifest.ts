@@ -3,7 +3,11 @@ import { join } from 'node:path';
 
 import { recommendedDataAppVersion } from '@/commands/app/lib/package.ts';
 import { loadDataAppPayload } from '@/commands/app/lib/payload.ts';
-import { captureBun, runAppCommands } from '@/commands/app/lib/run.ts';
+import {
+  captureBun,
+  installAppPackages,
+  runAppCommands,
+} from '@/commands/app/lib/run.ts';
 import { configDir } from '@/lib/config-files.ts';
 import { ConfigurationError } from '@/lib/errors.ts';
 
@@ -14,10 +18,16 @@ export type AppManifest = {
 };
 
 /** Reads the declaration of a local data app project. */
-export async function readAppManifest(directory: string): Promise<AppManifest> {
+export async function readAppManifest(
+  directory: string,
+  previewDirectory?: string
+): Promise<AppManifest> {
   try {
     const source = await readFile(join(directory, 'app.ts'), 'utf8');
-    return await extractAppManifest(source, await installFilePreview());
+    return await extractAppManifest(
+      source,
+      previewDirectory ?? (await installFilePreview())
+    );
   } catch (cause) {
     throw new ConfigurationError(
       `Cannot read a valid app.ts in ${directory}.`,
@@ -61,7 +71,9 @@ export async function extractAppManifest(
 }
 
 /** Prepares the project that previews single-file apps, and returns its path. */
-export async function installFilePreview(): Promise<string> {
+export async function installFilePreview({
+  quiet = false,
+} = {}): Promise<string> {
   const dataAppPayload = await loadDataAppPayload();
   const version = recommendedDataAppVersion(dataAppPayload);
   const directory = join(configDir(), 'data-app-dev', version);
@@ -71,7 +83,8 @@ export async function installFilePreview(): Promise<string> {
       writeFile(join(directory, name), content)
     )
   );
-  if ((await runAppCommands(directory, ['install-frozen'])) !== 0) {
+  if (quiet) await installAppPackages(directory);
+  else if ((await runAppCommands(directory, ['install-frozen'])) !== 0) {
     throw new ConfigurationError('Could not install the file preview runtime.');
   }
   return directory;
