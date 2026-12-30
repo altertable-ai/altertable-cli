@@ -48,8 +48,8 @@ test('distributed example filters registered queries and supports inspection acr
   await page
     .getByRole('button', { name: 'Explore Samples by group', exact: true })
     .click();
+  await page.getByRole('tab', { name: 'About', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText('Sample count');
-  await page.getByRole('tab', { name: 'Queries', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText('sampleCountsByGroup');
   expect(
     await page.evaluate(
@@ -94,7 +94,7 @@ test('loading, empty, failure and recovery keep the example usable', async ({
   });
   await request.post(control, { data: 'success' });
   await page
-    .getByRole('button', { name: 'Try again', exact: true })
+    .getByRole('button', { name: 'Retry', exact: true })
     .first()
     .click();
   await expect(page.getByRole('alert')).toHaveCount(0);
